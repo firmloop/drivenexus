@@ -54,7 +54,6 @@
 | `03-rtthread-freemodbus` | FreeModbus 主机 | Modbus 主机轮询现场设备 |
 | `04-rtthread-freemodbus-lvgl` | Modbus + LVGL 板端界面 | 界面展示与总线数据联动 |
 | `04-rtthread-lvgl-gui` | LVGL PC 模拟器 | GUI Guider 生成的界面工程（custom/generated/images/ports） |
-| `05-rtthread-bootloader` | 引导程序 | 预编译 `rtboot_f4.bin`（引导跳转，无源码） |
 | `06-rtthread-ota` | FAL 分区 OTA 基础 | Flash 分区、固件分区写入与跳转 |
 | `07-rtthread-ota-env` | OTA 工程（ENV 配置） | SCons/Kconfig/.config 工程配置与 FAL 应用 |
 | `08-rtthread-ota-http` | HTTP 下载 OTA | HTTP 分块拉取固件、写分区、CRC32 校验 |
@@ -90,7 +89,7 @@
 | SPI1 | 挂载 W25Q128 NOR Flash，SFUD 识别 + FAL 分区 | OTA / 持久化相关工程 |
 | CAN1 / CAN2 | CAN 总线现场设备通信 | 总线采集工程 |
 | USART1 / UART1 | 调试日志、4G 模组（ML307）AT 指令口 | 调试与联网工程 |
-| ADC1 | 模拟量采集上云 | `09-ota-all` 等集成工程 |
+| ADC1 | 模拟量采集上云 | `09-rtthread-ota-all` 等集成工程 |
 | I2C1 | 板载传感器 / 外设扩展 | 按工程配置 |
 | TIM1 / TIM2 / TIM3 / TIM4 | 周期采样、定时调度 | 按工程配置 |
 
@@ -135,7 +134,6 @@ src/
 ├── 03-rtthread-freemodbus/      # Modbus 主机
 ├── 04-rtthread-freemodbus-lvgl/ # 板端 LVGL
 ├── 04-rtthread-lvgl-gui/        # LVGL PC 模拟器
-├── 05-rtthread-bootloader/      # 引导固件（bin）
 ├── 06-rtthread-ota/             # FAL 分区 OTA
 ├── 07-rtthread-ota-env/         # ENV 配置 OTA 工程
 ├── 08-rtthread-ota-http/        # HTTP 下载 OTA
@@ -159,7 +157,7 @@ src/
 2. 配置 BSP 引脚、时钟与组件（lwIP / FreeModbus / LVGL / FAL / EasyFlash）；
 3. 编译生成固件映像，经调试器下载到 STM32 Flash 后复位运行。
 
-**注意**：`05-rtthread-bootloader` 仅提供预编译引导固件 `rtboot_f4.bin`，未含引导源码；其余子工程为完整应用工程。
+**注意**：课程配套的引导固件 `rtboot_f4.bin` 未随本仓纳入；仓内各子工程为完整应用工程。
 
 ## 运行样例
 

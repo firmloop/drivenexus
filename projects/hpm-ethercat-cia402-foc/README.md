@@ -159,11 +159,11 @@ src/
 | 工具链 / IDE | 先楫 HPM SDK + Segger Embedded Studio（或命令行 CMake 构建） |
 | 目标芯片 | 先楫 HPM5E3Y（RISC-V 480 MHz，片上 ESC + 双百兆 PHY） |
 | 下载 / 调试 | 板载调试器或 J-Link；支持 USB Type-C、UART0（CH340E 转串口）与 JTAG 下载 |
-| 前置依赖 | HPM MCL 电机库；SSC Tool 生成的从站协议栈代码；`port/` 板级移植层 |
+| 前置依赖 | HPM MCL 电机库；SSC Tool 生成的从站协议栈代码；板级移植层（未随本仓纳入） |
 
 **构建步骤**
 1. 安装 HPM SDK 与 Embedded Studio，按目标工程 `CMakeLists.txt` / `app.yaml` 配置 BSP；
-2. 由 Beckhoff SSC Tool 生成从站协议栈代码并放入 `SSC/Src/`，补齐 `port/` 移植层；
+2. 由 Beckhoff SSC Tool 生成从站协议栈代码并放入 `SSC/Src/`；板级移植层需在 HPM SDK 环境另行补齐；
 3. 编译固件映像，经调试器 / USB / 串口下载到片内 Flash，复位运行；按住 BOOT 键再复位可进入 ISP 下载模式。
 
 **运行样例**
