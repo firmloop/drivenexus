@@ -113,7 +113,7 @@ qt  lvgl  embedded-linux  ota  risc-v  hpm  i-mx6  rockchip
 - 本仓库仅纳入**应用层源码、工程定义与自有配置**；第三方依赖未复制进仓，各项目 README 的「依赖与获取」一节注明名称、用途与官方获取方式。
 - 固件类工程需在对应工具链（Keil MDK / STM32CubeIDE / RT-Thread Studio / Embedded Studio / Qt Creator）中补齐依赖后构建；云主机环境未安装交叉编译工具链，仓库内代码未经本机编译烧录。
 - **源码口径**：EtherCAT 主站的 IgH 协议栈本体（master/lib/devices/examples）属第三方开源代码，未复制进仓，仓内为课程应用层、联机测试工程与部署配置；从站的 SSC 生成代码与 HPM MCL 电机库属 SDK/许可组件，需在官方 SDK 与 SSC Tool 环境中生成接入。
-- **展示素材**：从站 FOC 项目已附 TwinCAT 联机调试截图；其余项目的真机运行 / 界面截图待在目标环境实跑后补充，当前 README 以架构、源码结构与串口 / 命令样例为说明依据，未配图处不臆造运行画面。
+- **展示素材**：OTA 终端、RT-Thread 网关、EtherCAT 主站与从站 FOC 项目已附讲义抽取的板卡实物 / 屏显 / 协议拓扑 / 联机调试截图（见各项目 `assets/`）；Qt 上位机与微桌面两份讲义未提供运行主界面截图，暂以架构、源码结构与命令样例为说明依据，未配图处不臆造运行画面。
 
 ## 写作与质量口径
 

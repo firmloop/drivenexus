@@ -16,6 +16,8 @@
 | 软件 | Linux Kernel 6.1 / Buildroot / Yocto / Ubuntu，RT-Thread 可选 |
 | 实时方案 | PREEMPT_RT 全可抢占内核；Xenomai + Cobalt 双核硬实时 |
 
+![RK3506 V1 底板实物与接口标注（双 PHY、WiFi/BT、4G、RS232/RS485/CAN、MIPI LCD、SD 卡、USB）](assets/board-rk3506-v1.png)
+
 ## 板载接口（原理图 RK3506V13 印证）
 
 > 板级引脚在设备树 / BSP 层配置；下表为底板原理图上的接口类别与网络名，芯片 / 模组型号取自工程内联器件库。
@@ -79,6 +81,8 @@
 │ 硬件 RK3506  双以太网 · CAN-FD · UART · ADC · LCD ...     │
 └────────────────────────────────────────────────────────┘
 ```
+
+![EtherCAT 主站—多从站网络拓扑与分布式时钟（DC）同步时序](assets/ethercat-topology-dc.png)
 
 ## 源码模块
 

@@ -14,6 +14,8 @@
 | 显示 | LVGL 图形界面（板端 + PC 模拟器） |
 | 工具链 | RT-Thread Studio / SCons、STM32CubeMX、Keil MDK / IAR |
 
+![F407 网关板与 2.8 寸 TFT 屏显界面（LED / 继电器 / 温湿度 / 电压电流功率）](assets/board-gateway-lcd.png)
+
 ## 技术栈
 
 - RTOS：RT-Thread（线程、消息队列、动态内存堆、设备框架、ulog）
@@ -161,6 +163,8 @@ src/
 - **联网**：以太网初始化成功后日志出现 `Socket Abstraction Layer initialize success.`，可 `ping` 外网验证链路。
 - **上云**：MQTT 建连后周期向 ThingsBoard 上报遥测与属性；收到 RPC 请求时按主题解析下行命令并回复。
 - **OTA**：HTTP 分块下载固件写入 FAL 下载分区，整包 CRC32 校验通过后由状态机上报升级结果，重启切换分区启动。
+
+![串口调试助手接收的总线数据帧（HEX）](assets/serial-data-frames.png)
 
 ## 依赖与获取
 

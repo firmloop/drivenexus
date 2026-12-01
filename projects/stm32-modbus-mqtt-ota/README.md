@@ -163,6 +163,8 @@ src/
 - **MQTT**：WiFi / 4G 模组接入 broker 后定时上行采集报文，订阅下行主题并解析 JSON 命令执行；连接状态在串口与指示灯可见。
 - **CANOpen**：CAN 帧收发与对象字典 SDO 上传/下载应答。
 
+![MQTTX 订阅 `stm32/ysl` 主题并收到终端上报报文](assets/mqttx-subscribe.png)
+
 ## 依赖与获取
 
 | 依赖 | 说明 | 获取 |
