@@ -158,6 +158,7 @@ qt  lvgl  embedded-linux  ota  risc-v  hpm  i-mx6  rockchip
 .
 ├── README.md                 # 本文件：系统总览、子系统导航与能力矩阵
 ├── LICENSE                   # 代码许可声明
+├── CONTRIBUTING.md            # 构建前置、代码与文档口径、提交规范
 ├── docs/
 │   ├── 仓库规范.md            # 目录规范、源码保留/剔除规则、README 模板与写作口径
 │   └── 面试准备指南.md        # 评审模型、通用追问弹药、分项目陈述与应答要点
