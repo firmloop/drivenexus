@@ -46,6 +46,14 @@ qtmqtt*/
 FreeModbus/
 middleware/
 
+# ---- 备份 / 废弃草稿 ----
+*.bak
+*.bak.*
+*_bak.h
+*.orig
+*.save
+*~
+
 # ---- 系统临时文件 ----
 .DS_Store
 Thumbs.db
