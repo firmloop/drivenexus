@@ -1,4 +1,4 @@
-# 嵌入式全栈作品集 · Embedded Full-Stack Portfolio
+# 嵌入式全栈参考系统 · Embedded Full-Stack Reference System
 
 ![License](https://img.shields.io/badge/License-MIT-blue.svg)
 ![C](https://img.shields.io/badge/C-STM32%20%2F%20RISC--V-orange.svg)
@@ -7,9 +7,9 @@
 ![Bus](https://img.shields.io/badge/Bus-Modbus%20%2FCANopen%20%2FEtherCAT-lightgrey.svg)
 ![Motion](https://img.shields.io/badge/Motion-FOC%20%2FCiA402%20%2FMotor--Control-red.svg)
 
-一套覆盖 **MCU 固件 → RTOS 联网网关 → Qt 上位机 / 嵌入式 HMI → EtherCAT 主站 / 从站 FOC 伺服** 的企业级项目合集。从裸机外设驱动、现场总线通信、云平台上报，到电机控制算法与工业以太网主从站，形成完整的嵌入式全栈能力链路。
+一套按**同一套工业嵌入式产品主线**组织的全栈参考系统：从现场采集终端、边缘联网网关，到上位机 / 嵌入式 HMI 交互，再到 EtherCAT 主站与从站 FOC 伺服运动控制。六个工程是该系统在不同硬件平台上的子系统，各自独立构建、经总线 / 网络 / 协议协同，覆盖 **MCU 固件 → RTOS 联网 → Qt 交互 → 工业以太网主从站** 的完整能力链路。
 
-> 仓库仅纳入应用层源码、工程定义与自有配置；HAL / 标准库、RT-Thread 内核、lwIP、FreeModbus、LVGL、QtMqtt、HPM SDK、SSC 协议栈、IgH 协议栈本体等第三方依赖未复制进仓，各项目 README 的「依赖与获取」一节注明了名称、用途与官方获取方式。
+> 仓库仅纳入应用层源码、工程定义与自有配置；HAL / 标准库、RT-Thread 内核、lwIP、FreeModbus、LVGL、QtMqtt、HPM SDK、SSC 协议栈、IgH 协议栈本体等第三方依赖未复制进仓，各子系统 README 的「依赖与获取」一节注明了名称、用途与官方获取方式。
 
 ### GitHub Topics 关键词
 
@@ -21,26 +21,65 @@ mqtt  iot  ethercat  industrial-ethernet  cia402  foc  motor-control
 qt  lvgl  embedded-linux  ota  risc-v  hpm  i-mx6  rockchip
 ```
 
-## 项目导航
+## 系统总览
 
-| 项目 | 一句话定位 | 主控 · 平台 | 核心技术 | 源码状态 |
+```
+┌──────────────────────────────────────────────────────────────────────────┐
+│  L2 · 人机交互与监控                                                        │
+│  Qt 三协议上位机（PC）          Qt 嵌入式微桌面（i.MX6 触摸屏 HMI）         │
+├──────────────────────────────────────────────────────────────────────────┤
+│  L1 · 现场终端与边缘节点                                                    │
+│  STM32 OTA 终端（F103）         RT-Thread 边缘网关（F407）                │
+├──────────────────────────────────────────────────────────────────────────┤
+│  L3 · 工业以太网运动控制                                                    │
+│  EtherCAT 主站（RK3506 Linux）  ⇄  从站 FOC 伺服（HPM5E3Y, RISC-V）       │
+└──────────────────────────────────────────────────────────────────────────┘
+```
+
+- **L1** 负责现场数据采集、总线接入与上云升级；**L2** 面向人做统一监控与本地交互；**L3** 负责实时运动控制。三层为逻辑域划分，硬件平台相互独立，子系统之间通过 Modbus / CAN / MQTT / EtherCAT 对接。
+
+## 子系统导航
+
+### L1 · 现场终端与边缘节点
+
+| 子系统 | 一句话定位 | 主控 · 平台 | 核心技术 | 源码状态 |
 |---|---|---|---|---|
 | [STM32 物联网 OTA 终端](projects/stm32-modbus-mqtt-ota/) | 从 Modbus 到 MQTT/CANOpen，再到双分区 OTA 的工业终端 | STM32F103C8T6（Cortex-M3） | Modbus RTU · MQTT · CANOpen · FreeRTOS · BootLoader 双分区 OTA | 应用层源码已入仓 |
 | [RT-Thread 边缘网关](projects/stm32-rtthread-lwip-gateway/) | 本地采集 → 上云 → 远程升级的边缘网关 | STM32F407ZGT6 + RT-Thread | lwIP · FreeModbus · LVGL · ThingsBoard MQTT · HTTP OTA · FAL/EasyFlash | 应用层与板级驱动已入仓 |
+
+### L2 · 人机交互与监控
+
+| 子系统 | 一句话定位 | 主控 · 平台 | 核心技术 | 源码状态 |
+|---|---|---|---|---|
 | [Qt 三协议设备监控上位机](projects/qt-modbus-can-mqtt-client/) | Modbus / CAN / MQTT 三协议统一监控上位机 | Qt 5.15（Widgets / C++） | 串口 Modbus 主站 · CAN（candle）· QtMqtt · 后台线程收发 | 上位机源码已入仓 |
 | [Qt 嵌入式微桌面](projects/qt-embedded-micro-desktop/) | 嵌入式 Linux 触摸屏桌面外壳 + 应用矩阵 + 软键盘 | i.MX6 嵌入式 Linux + Qt5 | 桌面外壳 · 应用开关管理 · 中英文软键盘输入法 · MQTT + HTTP OTA | 应用层与输入法源码已入仓 |
+
+### L3 · 工业以太网运动控制
+
+| 子系统 | 一句话定位 | 主控 · 平台 | 核心技术 | 源码状态 |
+|---|---|---|---|---|
 | [EtherCAT 主站（IgH / RK3506）](projects/ethercat-master-igh-rk3506/) | RK3506 Linux 上的 IgH 主站与实时周期控制应用 | RK3506（ARM Linux） | IgH EtherCAT Master · CoE/PDO/DC · PREEMPT_RT / Xenomai · 内核子系统驱动 | 上位应用 / 联机测试工程 / 部署配置已入仓；IgH 协议栈本体未入仓 |
 | [EtherCAT 伺服从站 FOC](projects/hpm-ethercat-cia402-foc/) | RISC-V 从站 CiA402 状态机 + FOC 电机闭环 | 先楫 HPM5E3Y（RISC-V） | CiA402 从站 · FOC 双闭环 · SMO/HFI 无感 · 参数辨识 · CoE/PDO/DC | 应用层例程与配置已入仓；SDK/SSC 协议栈未入仓 |
 
-## 快速开始
+## 端到端链路
 
-各项目为独立工程，构建方式随目标平台而定，总体路径如下：
+- **采集上云闭环**（L1 ↔ 云平台 / L2）：L1 终端 / 网关采集传感器与总线数据 → Modbus / CAN 现场总线或 MQTT 上报云平台 → L2 上位机三协议统一监控 → 下行命令经总线 / 网络解析执行。
+- **运动控制闭环**（L3 主站 ⇄ 从站）：主站 IgH 周期下发位置 / 速度指令 → 从站 CiA402 状态机切换 → FOC 电流 / 速度 / 位置双闭环 → 编码器反馈回传，DC 分布式时钟同步多轴协同。
 
-1. 进入对应项目目录，阅读其 README 的「构建与烧录」小节，确认所需工具链与第三方依赖；
-2. 按 README「依赖与获取」补齐 SDK / 协议栈 / 库后，在对应 IDE 或命令行工具链中打开工程构建；
-3. 烧录到目标板卡后，按 README「运行样例」一节对照串口输出、界面现象或总线报文验证。
+## 技术底座与知识体系
 
-> 本仓库在云主机环境整理，未安装交叉编译工具链与目标板卡，仓内代码未经本机编译烧录；复现需在对应开发环境中补齐依赖后构建。
+下表把课程基础章节映射到其支撑的子系统层级，形成由底层能力到上层应用的知识脉络：
+
+| 基础模块 | 支撑层级 / 子系统 |
+|---|---|
+| 01 C 语言、02 数据结构 | 全层编程基础 |
+| 08 C++ | L2 Qt 上位机 / 嵌入式微桌面 |
+| 03 电路设计 / PCB | L1、L3 板级硬件设计 |
+| 04 STM32F103 HAL、06 STM32F407 HAL | L1 终端 / 网关固件开发 |
+| 09 Qt 图形界面开发 | L2 交互层 |
+| 11 Linux 系统、12 Linux 应用开发、13 Linux 驱动开发 | L2 嵌入式 Linux、L3 主站 |
+
+> 基础章节的配套例程源码目前尚未纳入本仓，此处仅作知识体系映射；后续按源码清洗口径（剔除第三方库与编译产物）归集后，可归入对应层级目录。
 
 ## 能力全景
 
@@ -68,12 +107,6 @@ qt  lvgl  embedded-linux  ota  risc-v  hpm  i-mx6  rockchip
 - BootLoader 双分区 OTA：Flash 分区拷贝、栈顶合法性校验、跳转启动。
 - HTTP 分块下载固件、CRC32 整包校验；FAL 分区 + EasyFlash 参数持久化。
 
-## 典型链路示例
-
-- **物联网终端闭环**（OTA 终端 / 网关 / Qt 客户端）：传感器采集 → 总线（Modbus/CAN）或网络（MQTT）上报云平台 → 下行命令解析执行；上位机三协议统一监控。
-- **网关上云与远程升级**（网关 / Qt 微桌面）：本地采集 → ThingsBoard 遥测/属性/RPC → HTTP 下载固件 → 校验 → 双分区切换升级。
-- **EtherCAT 运动控制**（主站 ↔ 从站）：主站 IgH 周期下发位置/速度指令 → 从站 CiA402 状态机 → FOC 电流/速度/位置闭环 → 编码器反馈回传，DC 同步多轴协同。
-
 ## 依赖与版本汇总
 
 | 类别 | 组件 | 版本 / 说明 | 获取 |
@@ -90,30 +123,40 @@ qt  lvgl  embedded-linux  ota  risc-v  hpm  i-mx6  rockchip
 | Linux 主站 | IgH EtherCAT Master | 主站协议栈本体（未入仓） | IgH 官方源码 |
 | 从站 | HPM SDK + MCL 电机库 + SSC Tool | SDK、电机库与从站协议栈生成代码（未入仓） | 先楫官方 SDK / Beckhoff SSC |
 
+## 快速开始
+
+各子系统为独立工程，构建方式随目标平台而定，总体路径如下：
+
+1. 进入对应子系统目录，阅读其 README 的「构建与烧录」小节，确认所需工具链与第三方依赖；
+2. 按 README「依赖与获取」补齐 SDK / 协议栈 / 库后，在对应 IDE 或命令行工具链中打开工程构建；
+3. 烧录到目标板卡后，按 README「运行样例」一节对照串口输出、界面现象或总线报文验证。
+
+> 本仓库在云主机环境整理，未安装交叉编译工具链与目标板卡，仓内代码未经本机编译烧录；复现需在对应开发环境中补齐依赖后构建。
+
 ## 仓库结构
 
 ```
 .
-├── README.md                 # 本文件：全景导航与能力矩阵
+├── README.md                 # 本文件：系统总览、子系统导航与能力矩阵
 ├── LICENSE                   # 代码许可声明
 ├── docs/
 │   └── 仓库规范.md            # 目录规范、源码保留/剔除规则、README 模板与写作口径
 ├── assets/                   # 仓库级示意图、接线图、波形/界面截图
 └── projects/
-    ├── stm32-modbus-mqtt-ota/        # STM32 物联网 OTA 终端
-    ├── stm32-rtthread-lwip-gateway/  # RT-Thread 边缘网关
-    ├── qt-modbus-can-mqtt-client/    # Qt 三协议设备监控上位机
-    ├── qt-embedded-micro-desktop/    # Qt 嵌入式微桌面
-    ├── ethercat-master-igh-rk3506/   # EtherCAT 主站（IgH / RK3506）
-    └── hpm-ethercat-cia402-foc/      # EtherCAT 伺服从站 FOC
+    ├── stm32-modbus-mqtt-ota/        # L1 · STM32 物联网 OTA 终端
+    ├── stm32-rtthread-lwip-gateway/  # L1 · RT-Thread 边缘网关
+    ├── qt-modbus-can-mqtt-client/    # L2 · Qt 三协议设备监控上位机
+    ├── qt-embedded-micro-desktop/   # L2 · Qt 嵌入式微桌面
+    ├── ethercat-master-igh-rk3506/   # L3 · EtherCAT 主站（IgH / RK3506）
+    └── hpm-ethercat-cia402-foc/     # L3 · EtherCAT 伺服从站 FOC
 ```
 
 ## 复现与依赖说明
 
-- 本仓库仅纳入**应用层源码、工程定义与自有配置**；第三方依赖未复制进仓，各项目 README 的「依赖与获取」一节注明名称、用途与官方获取方式。
+- 本仓库仅纳入**应用层源码、工程定义与自有配置**；第三方依赖未复制进仓，各子系统 README 的「依赖与获取」一节注明名称、用途与官方获取方式。
 - 固件类工程需在对应工具链（Keil MDK / STM32CubeIDE / RT-Thread Studio / Embedded Studio / Qt Creator）中补齐依赖后构建；云主机环境未安装交叉编译工具链，仓库内代码未经本机编译烧录。
 - **源码口径**：EtherCAT 主站的 IgH 协议栈本体（master/lib/devices/examples）属第三方开源代码，未复制进仓，仓内为课程应用层、联机测试工程与部署配置；从站的 SSC 生成代码与 HPM MCL 电机库属 SDK/许可组件，需在官方 SDK 与 SSC Tool 环境中生成接入。
-- **展示素材**：OTA 终端、RT-Thread 网关、EtherCAT 主站与从站 FOC 项目已附讲义抽取的板卡实物 / 屏显 / 协议拓扑 / 联机调试截图（见各项目 `assets/`）；Qt 上位机与微桌面两份讲义未提供运行主界面截图，暂以架构、源码结构与命令样例为说明依据，未配图处不臆造运行画面。
+- **展示素材**：OTA 终端、RT-Thread 网关、EtherCAT 主站与从站 FOC 子系统已附讲义抽取的板卡实物 / 屏显 / 协议拓扑 / 联机调试截图（见各项目 `assets/`）；Qt 上位机与微桌面两份讲义未提供运行主界面截图，暂以架构、源码结构与命令样例为说明依据，未配图处不臆造运行画面。
 
 ## 写作与质量口径
 
