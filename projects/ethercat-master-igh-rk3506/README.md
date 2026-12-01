@@ -1,0 +1,240 @@
+# EtherCAT 主站（IgH / RK3506 Linux 实时周期控制）
+
+## 项目简介
+
+基于 **瑞芯微 RK3506（ARM Linux）** 的 EtherCAT 主站控制器实战，覆盖从硬件电路设计、Linux 系统移植、各类内核子系统驱动开发，到 **IgH EtherCAT 主站协议栈移植** 与主站侧电机控制应用的完整链路。主站经以太网以周期过程数据（PDO）与从站伺服/驱动器通信，依托实时内核保证微秒级控制周期与同步抖动。
+
+本仓库已纳入课程配套的主站应用层与移植工程代码：主站上位应用（LVGL 界面 + 后端适配 + 实时守护）、IgH 联机测试工程与主站部署配置；IgH 协议栈本体、RK3506 SDK 内核/BSP 等第三方与平台代码按仓库规范不纳入 Git。
+
+## 硬件 / 平台
+
+| 项 | 内容 |
+|---|---|
+| 主控 | RK3506，3×Cortex-A7 + Cortex-M0 多核异构（AMP），22 nm，工业级 |
+| 网络 | 2 路百兆以太网（支持 IEEE 1588 精确时间同步），供 EtherCAT 主站 |
+| 现场总线 | 2 路 CAN-FD（5 Mbps）、6 路 UART、RS232 / RS485 |
+| 软件 | Linux Kernel 6.1 / Buildroot / Yocto / Ubuntu，RT-Thread 可选 |
+| 实时方案 | PREEMPT_RT 全可抢占内核；Xenomai + Cobalt 双核硬实时 |
+
+## 板载接口（原理图 RK3506V13 印证）
+
+> 板级引脚在设备树 / BSP 层配置；下表为底板原理图上的接口类别与网络名，芯片 / 模组型号取自工程内联器件库。
+
+| 类别 | 接口 / 网络（原理图标注） | 说明 |
+|---|---|---|
+| 主控模组 | SOM3506 核心板（M1，RK3506 模组） | AMP 多核异构 |
+| 以太网 | RMII0 / RMII1 双路：MDC / MDIO / CLK / RSTN / RXD0–1 / RXDVCRS / TXD0–1 / TXEN，RJ45 变压器差分对 LAN0 | EtherCAT 主站链路 + 备用网口 |
+| 现场总线 | CAN0 / CAN1（TX / RX）；RS485 ×2（SP3485 收发）；RS232 ×2（贝岭 BL13232 收发，TSSOP-16） | 工业现场总线扩展 |
+| 串口 | UART0 调试口；UART1 / UART2 / UART3 / UART4（UART3 / UART4 带 RTSN） | 调试与串口模组 |
+| USB | USB OTG0（DP / DN / ID / VBUSDET）+ USB HUB 扩展 HUB_DM / DP1–4 | 外设接入 |
+| 显示 | MIPI DSI TX（CLK / D0 / D1 差分）+ LCD_PWM / PWREN / RST_L；外接 MIPI LCD 子板（MIPILCDV1，含 I²C 触摸 TP_SCL / SDA / INT / RST、背光与屏偏压） | 触摸屏 HMI |
+| 存储 | SDMMC 卡槽（CMD / CLK / D0–3 / DET_L）；eMMC / NAND 位于 SOM3506 核心板 | 根文件系统与数据 |
+| 音频 | MICP / MICN 麦克风输入、SPK_CTRL 喇叭功放控制 | 音频输入输出 |
+| 无线 | 预留 WIFI / BT、星闪（SLE）模组位与 4G 模组接口、RTC | 无线联网扩展 |
+| 防护 | 接口 ESD 防护阵列（5V / 15V 截止） | 板级保护 |
+
+## 板载器件（原理图 RK3506V13 印证）
+
+> 型号取自 `.epro2` 工程内联器件库；阻容、连接器、电感、晶振等无源件按类别归并，不逐件列出。
+
+| 类别 | 型号 | 厂商 / 封装 | 用途 |
+|---|---|---|---|
+| SoC / 核心板 | RK3506-260707；SOM3506 / SOM3506-128P | 瑞芯微 / 核心板模组 | 主控与核心板 |
+| 以太网 PHY | YT8512C | 裕太微 Motorcomm | 百兆 RMII 以太网 PHY ×2 |
+| 网口变压器 | G2406S | — | RJ45 网络变压器 |
+| 4G 模组 | ML307R-DC | 中移物联 Chinamobile | Cat.1 蜂窝模组 |
+| CAN 收发器 | SIT1051AT/3 | 芯力特 SIT | CAN 总线收发 |
+| RS232 收发器 | BL13232ETS | 上海贝岭 BL，TSSOP-16 | RS232 电平转换 |
+| RS485 收发器 | SP3485EN-L/TR；HD588E | —，SOP-8 | RS485 / 422 收发 ×2 |
+| USB 转串口 | CH340E | 沁恒 WCH | 调试串口 |
+| USB 集线器 | CH334H | 沁恒 WCH | USB HUB 扩展 |
+| 音频功放 | NS4150B | — | 喇叭功放 |
+| 麦克风 | MIC-4013-G | — | 板载麦克风输入 |
+| RTC | HYM8563S | — | 实时时钟（配 32.768 kHz 晶振） |
+| DC-DC / 电源 | ETA2808E8A、ETA3417S2F；ETA6280S2F；UPZ1608 功率电感 | 钰泰 ETA | 电源轨与负载开关 |
+| 保护器件 | BST23C152V、SMBJ33A、SMD1812 自恢复保险 | — | TVS / ESD / 过流保护 |
+| 连接器 | USB-A、Type-C 16P / 6P、DC-044A 电源座、FPC 30P、2×20 排针、按键、LED、测试点 | — | 板级连接与人机 |
+
+## 技术栈
+
+- 嵌入式 Linux：U-Boot / Bootloader、Rootfs（BusyBox / Buildroot）、设备树
+- 内核驱动：GPIO、input、IIO(ADC)、IIC、串口、CAN、SD、USB、网卡、LCD 子系统
+- 实时通信：IgH EtherCAT Master，CoE（CANopen over EtherCAT）、PDO 过程数据、SDO 配置、分布式时钟（DC）
+- 用户态应用：LVGL8 上位界面、Unix Socket 前后端分离架构、CSP 位置模式、CiA402 状态机解析
+- 实时调优：CPU 亲和性绑定、中断亲和、SCHED_FIFO 优先级、PM QoS 延迟抑制、网卡 offload 关闭
+- 核间通信：RPMsg（AMP 架构下 Linux 核与 RTOS/裸机核协作）
+
+## 系统架构
+
+```
+┌────────────────────────────────────────────────────────┐
+│ 主站应用层   LVGL 界面 · 后端协议适配 · 状态监控/指令下发  │
+├────────────────────────────────────────────────────────┤
+│ EtherCAT 层  IgH Master · CoE/PDO/SDO · 分布式时钟 DC    │
+├────────────────────────────────────────────────────────┤
+│ 实时内核     PREEMPT_RT / Xenomai · SCHED_FIFO/RR 调度    │
+├────────────────────────────────────────────────────────┤
+│ Linux 系统   Kernel 6.1 · 设备树 · 各类子系统驱动          │
+├────────────────────────────────────────────────────────┤
+│ 硬件 RK3506  双以太网 · CAN-FD · UART · ADC · LCD ...     │
+└────────────────────────────────────────────────────────┘
+```
+
+## 源码模块
+
+### `motor_demo/` — 主站上位应用
+
+前后端分离的单轴伺服主站应用：LVGL 前端经 Unix Socket 向后端请求状态、下发运动指令，后端对接底层伺服驱动完成 IgH 周期交换。
+
+| 文件 / 目录 | 职责 |
+|---|---|
+| `servo_ui.c` | LVGL 前端：仪表盘、状态面板，定时轮询后端状态并刷新界面 |
+| `servo_backend.c` | 后端协议适配层：把 UI Socket 协议接到底层伺服驱动，管理启动接管、状态快照与周期交换 |
+| `Rockchip_MADHT1505BA1.c/.h` | 伺服底层驱动：IgH Master 句柄、PDO 映射、实时周期线程、DC 同步、目标位置交换与状态读取 |
+| `servo_protocol.h` | UI ↔ 后端 Socket 协议：命令字、运动模式、状态字、编码器/电子齿轮比、周期频率、抖动统计 |
+| `servo_state_dump.c` | CiA402 状态字解析与状态转储工具，输出各轴就绪/使能/到位/故障等状态 |
+| `cpu_dma_latency_keeper.c` | PM QoS 守护：持续占用 `/dev/cpu_dma_latency` 写 0，抑制 CPU 进入 C-State 带来的唤醒延迟 |
+| `ui_scaler.c/.h` | 界面缩放适配工具；`timestamp.c/.h` 周期/状态时间戳工具 |
+| `ml_label.c/.h`、`main.h` | 界面标签控件与公共宏定义 |
+| `S09servo_backend` | SysV init 脚本：PM QoS、workqueue/网卡/中断亲和预置、加载主站模块、拉起后端、链路守护 |
+| `S10lv_demo` | SysV init 脚本：等待 DRM 节点就绪后绑定指定 CPU 启动 LVGL 界面 |
+| `deprecated/` | 早期单文件位置/速度控制实验归档，仅作历史参考，不参与当前构建 |
+
+### `igh_demo/` — IgH 主站联机测试工程
+
+脱离上位界面的命令行联机测试程序，用于验证主站扫描、PDO 交换与单/双轴周期控制。
+
+| 文件 | 职责 |
+|---|---|
+| `rk_test.c` | 单轴主站周期收发测试，绑定 CPU、注册信号退出与主站去初始化 |
+| `rk_test_two.c` | 双轴联调测试，结构同单轴工程 |
+| `ec_master_test_RK3568_MADHT1505BA1.c` | 主站联机对照测试工程（含命令行参数解析、实时统计） |
+| `ec_master_test_RK3568_MADHT1505BA1_ras.c` | 上述工程的 ras 对照变体 |
+| `Rockchip_MADHT1505BA1.c/.h` | 基础版伺服适配（配合测试工程，与 `motor_demo` 内增强版分属不同工程） |
+| `build.sh` | 交叉编译脚本，链接 IgH `ethercat` 库与线程库（脚本内编译器路径残留 aarch64 调用，见「构建与部署」注记） |
+
+### `deploy/` — 主站部署配置
+
+IgH 主站在目标板上的服务与网络配置参考。
+
+| 文件 | 职责 |
+|---|---|
+| `ethercat.conf` | 主站配置：主站网卡（MAC/接口名）、设备模块、模块选项 |
+| `init.d/ethercat.in` | SysV init 启动脚本模板 |
+| `ethercat.service.in` | systemd 服务单元模板（oneshot，随 multi-user.target 启动） |
+| `ethercatctl.in` | 主站启停控制脚本 |
+| `ifup-eoe.sh` | EoE（EtherCAT over Ethernet）网络接口 up 脚本 |
+| `ethercat.bash_completion` | `ethercat` 命令行补全 |
+
+## 关键流程
+
+1. **实时环境预置**：开机由 PM QoS 守护抑制 CPU 唤醒延迟；脚本预置 workqueue 亲和、关闭网卡 GRO/GSO/TSO/LRO 与 EEE，配置网卡收发队列与中断亲和。
+2. **加载主站模块**：加载 `ec_master.ko` 与 `ec_stmmac`（原生以太网驱动）或 `ec_generic`（通用驱动）设备模块，绑定主站网卡；链路状态稳定后再进入应用。
+3. **后端周期交换**：`servo_backend` 进入实时周期线程，完成 PDO 过程数据交换、DC 同步与 CSP 位置指令下发，刷新状态快照（位置/目标/状态字/工作计数器/抖动等）。
+4. **界面交互**：`servo_ui` 经 `/run/servo_backend.sock` 请求状态、下发点动/回零/正反转等指令，LVGL 定时刷新仪表盘与状态面板。
+5. **链路守护与回落**：后台链路守护持续检测网卡载波；掉线超阈值时停止后端并卸载主站模块，恢复后重新拉起。
+
+## 课程章节体系（依据讲义整理）
+
+| 阶段 | 章节 | 内容 |
+|---|---|---|
+| 硬件设计 | 第 01 章 | RK3506 参考板、原理图（电源 / 以太网 / RS232 / RS485 / CAN）、PCB 绘制 |
+| 处理器与平台 | 第 02–03 章 | RK3506 处理器架构、开发平台介绍、核心板与启动方式 |
+| SDK 与系统移植 | 第 05–08 章 | SDK 软件架构、Bootloader 开发、Rootfs 开发 |
+| 内核驱动 | 第 09–18 章 | GPIO / input / IIO(ADC) / IIC / 串口 / CAN / SD / USB / 网卡 / LCD 子系统驱动 |
+| 总线协议 | 第 19 章 | EtherCAT 概述、以太网 vs EtherCAT、帧结构与通讯速度 |
+| 主站协议栈 | 第 20–21 章 | IgH 主站源码结构、IgH 主站移植与联机测试 |
+| 主站应用 | 第 22 章 | 主站电机控制实现（AI 编码辅助环境 + 主站控制程序） |
+
+## 关键要点
+
+### EtherCAT 协议
+- 开放架构工业以太网，确定性实时总线；报文在从站间「飞越（on-the-fly）」处理，仅用以太网第 1、2 层传递数据，时延低、层次少；
+- 主站周期收发过程数据（PDO），经 SDO 配置从站对象字典，DC 实现多从站同步。
+
+### 实时性
+- RK3506 AMP 架构可由 A7 核跑 Linux、另核跑 RTOS/裸机，经 RPMsg 分工；
+- 讲义口径：协议栈优化后 1 ms 控制周期抖动约 90 µs（<10%），满足多轴总线控制实时要求。
+
+### IgH 主站移植
+- 基于开源 IgH EtherCAT Master，适配 RK3506 以太网网卡；
+- 编译安装主站模块与用户态工具，联机扫描从站、加载 ESI/XML 描述、映射 PDO 过程数据。
+
+## 接口与内部连接
+
+| 接口 / 链路 | 用途 | 位置 |
+|---|---|---|
+| 以太网口 | EtherCAT 主站链路，IgH 周期 PDO 过程数据交换与 DC 同步 | `deploy/ethercat.conf` 绑定主站网卡 |
+| Unix Socket | 前端 LVGL 与后端 `servo_backend` 间状态请求 / 指令下发（`/run/servo_backend.sock`） | `servo_protocol.h` |
+| CAN-FD / UART / RS232 / RS485 | 板级现场总线与串口扩展（按原理图与设备树配置） | 硬件平台层 |
+| `/dev/cpu_dma_latency` | PM QoS 守护接口，抑制 C-State 唤醒延迟 | `cpu_dma_latency_keeper.c` |
+
+## 目录结构
+
+```
+src/
+├── motor_demo/                 # 主站上位应用（UI + 后端 + 实时守护 + init 脚本）
+│   ├── servo_ui.c              # LVGL 前端
+│   ├── servo_backend.c         # 后端协议适配
+│   ├── Rockchip_MADHT1505BA1.c/.h  # 伺服底层驱动
+│   ├── servo_protocol.h        # Socket 协议定义
+│   ├── servo_state_dump.c      # CiA402 状态转储工具
+│   ├── cpu_dma_latency_keeper.c# PM QoS 延迟守护
+│   ├── ui_scaler.c/.h          # 界面缩放适配
+│   ├── timestamp.c/.h           # 时间戳工具
+│   ├── ml_label.c/.h、main.h    # 标签控件与公共定义
+│   ├── S09servo_backend         # 后端开机自启脚本
+│   ├── S10lv_demo               # 界面开机自启脚本
+│   ├── resource/                # 界面图标资源（字体需在目标板工程自备）
+│   └── deprecated/              # 早期控制实验归档
+├── igh_demo/                   # IgH 主站联机测试工程
+│   ├── rk_test.c / rk_test_two.c
+│   ├── ec_master_test_*.c
+│   ├── Rockchip_MADHT1505BA1.c/.h
+│   └── build.sh
+├── deploy/                     # 主站部署配置
+│   ├── ethercat.conf
+│   ├── init.d/ethercat.in
+│   ├── ethercat.service.in / ethercatctl.in
+│   ├── ifup-eoe.sh
+│   └── ethercat.bash_completion
+└── notes/                      # 讲义章节提炼与移植要点
+```
+
+## 构建与部署
+
+| 项 | 内容 |
+|---|---|
+| 工具链 | `arm-none-linux-gnueabihf` 交叉工具链（armhf，ARMv7-A 32 位，gcc-arm-10.3，随 RK3506 SDK prebuilts 提供）；CMake 3.8+ |
+| 目标平台 | RK3506 ARM Linux（Kernel 6.1，PREEMPT_RT / Xenomai 可选） |
+| 前置依赖 | IgH EtherCAT Master 用户态库（`ecrt.h` / `libethercat.so`）、LVGL8 |
+
+**构建步骤**
+1. 准备 RK3506 SDK 与 IgH 主站用户态库，设置 `IGH_ETHERCAT_PREFIX` 指向 IgH 安装目录；
+2. `motor_demo` 经 CMake 构建 UI、`servo_backend`、状态转储工具与实时守护；`igh_demo` 可直接用 `build.sh` 调用交叉 gcc 编译联机测试程序。
+
+   > 注：归档 `igh_demo/build.sh` 内编译器路径仍写为 `aarch64-none-linux-gnu-gcc`（沿用自 RK3568 对照工程）；RK3506 为 ARMv7-A 32 位平台，实际编译需替换为 SDK 内的 `arm-none-linux-gnueabihf-gcc`。
+3. 将可执行程序与配置部署到目标根文件系统，加载 `ec_master.ko` 与 `ec_stmmac` / `ec_generic` 设备模块后启动后端与界面。
+
+**运行样例**
+- **主站扫描**：模块加载后用 `ethercat` 命令扫描总线上从站，核对从站个数、PDO 映射与链路状态。
+- **周期交换**：后端进入实时周期线程，按 2k / 4k 周期完成 PDO 过程数据交换、DC 同步与 CSP 位置指令下发，状态快照回传 UI。
+- **界面交互**：LVGL 前端经 Unix Socket 请求状态、下发点动 / 回零 / 正反转指令；链路守护检测掉线后回落并卸载模块。
+
+## 依赖与获取
+
+| 依赖 | 说明 | 获取 |
+|---|---|---|
+| IgH EtherCAT Master | 开源主站协议栈（`ecrt.h`、`libethercat.so`、内核模块） | IgH 官方源码（第三方本体未纳入本仓库） |
+| LVGL 8 | 上位界面图形库 | LVGL 官方（端口初始化代码随板级 BSP 提供） |
+| RK3506 SDK / BSP | 内核、设备树、驱动与启动镜像 | 触觉智能 ido-evb3506 平台 SDK |
+| 实时补丁 | PREEMPT_RT / Xenomai 内核补丁 | 对应内核版本 |
+| 交叉工具链 | `arm-none-linux-gnueabihf` gcc-arm-10.3（armhf 32 位） | Rockchip SDK 预编译工具链 |
+
+## 难点与亮点
+
+- **跨层完整链路**：从原理图、系统移植、内核驱动一路到工业以太网主站应用，覆盖嵌入式 Linux 工程师完整技能面；
+- **前后端分离主站应用**：界面与实时后端经 Socket 解耦，后端专注 IgH 周期交换与状态快照，界面专注展示与指令下发；
+- **面向确定性的实时调优**：CPU/中断亲和、RT-FIFO 优先级、PM QoS、网卡 offload 关闭与链路守护，构成一套可落地的主站实时工程实践；
+- **异构 + 实时**：AMP 多核分工配合实时内核，面向确定性运动控制场景；
+- **工业总线主站**：IgH 主站移植、PDO/SDO/DC 配置，是多轴运动控制系统的上位核心。

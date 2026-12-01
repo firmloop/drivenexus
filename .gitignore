@@ -1,0 +1,52 @@
+# ---- 编译产物 ----
+build/
+Debug/
+Release/
+*.o
+*.obj
+*.elf
+*.bin
+*.hex
+*.lib
+*.a
+*.so
+*.so.*
+*.dll
+*.exe
+*.qm
+*.map
+*.pdb
+*.dep
+*.la
+*.lai
+
+# ---- IDE / 工程缓存 ----
+.qtcreator/
+.vscode/
+.settings/
+.cproject
+.project
+*.pro.user
+*.pro.user.*
+.qmake.stash
+moc_*.cpp
+moc_predefs.h
+qrc_*.cpp
+*.autosave
+
+# ---- 第三方依赖（不纳入本仓库，见各项目 README「依赖与获取」） ----
+rt-thread/
+libraries/
+packages/
+Drivers/
+CMSIS/
+lvgl/
+lvgl-simulator/
+qtmqtt*/
+FreeModbus/
+middleware/
+
+# ---- 系统临时文件 ----
+.DS_Store
+Thumbs.db
+*.stash
