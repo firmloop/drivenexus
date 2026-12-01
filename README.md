@@ -47,24 +47,26 @@ edge-computing  on-device-ai  buildroot  rk3588  bms  battery-management
 
 ### L1 · 现场终端与边缘节点
 
-| 子系统 | 一句话定位 | 主控 · 平台 | 核心技术 | 源码状态 |
-|---|---|---|---|---|
-| [STM32 物联网 OTA 终端](projects/stm32-modbus-mqtt-ota/) | 从 Modbus 到 MQTT/CANOpen，再到双分区 OTA 的工业终端 | STM32F103C8T6（Cortex-M3） | Modbus RTU · MQTT · CANOpen · FreeRTOS · BootLoader 双分区 OTA | 应用层源码已入仓 |
-| [RT-Thread 边缘网关](projects/stm32-rtthread-lwip-gateway/) | 本地采集 → 上云 → 远程升级的边缘网关 | STM32F407ZGT6 + RT-Thread | lwIP · FreeModbus · LVGL · ThingsBoard MQTT · HTTP OTA · FAL/EasyFlash | 应用层与板级驱动已入仓 |
+| 定位 | 子系统 | 一句话定位 | 主控 · 平台 | 核心技术 | 源码状态 |
+|---|---|---|---|---|---|
+| 配套 | [STM32 物联网 OTA 终端](projects/stm32-modbus-mqtt-ota/) | 从 Modbus 到 MQTT/CANOpen，再到双分区 OTA 的工业终端 | STM32F103C8T6（Cortex-M3） | Modbus RTU · MQTT · CANOpen · FreeRTOS · BootLoader 双分区 OTA | 应用层源码已入仓 |
+| 配套 | [RT-Thread 边缘网关](projects/stm32-rtthread-lwip-gateway/) | 本地采集 → 上云 → 远程升级的边缘网关 | STM32F407ZGT6 + RT-Thread | lwIP · FreeModbus · LVGL · ThingsBoard MQTT · HTTP OTA · FAL/EasyFlash | 应用层与板级驱动已入仓 |
 
 ### L2 · 人机交互与监控
 
-| 子系统 | 一句话定位 | 主控 · 平台 | 核心技术 | 源码状态 |
-|---|---|---|---|---|
-| [Qt 三协议设备监控上位机](projects/qt-modbus-can-mqtt-client/) | Modbus / CAN / MQTT 三协议统一监控上位机 | Qt 5.15（Widgets / C++） | 串口 Modbus 主站 · CAN（candle）· QtMqtt · 后台线程收发 | 上位机源码已入仓 |
-| [Qt 嵌入式微桌面](projects/qt-embedded-micro-desktop/) | 嵌入式 Linux 触摸屏桌面外壳 + 应用矩阵 + 软键盘 | i.MX6 嵌入式 Linux + Qt5 | 桌面外壳 · 应用开关管理 · 中英文软键盘输入法 · MQTT + HTTP OTA | 应用层与输入法源码已入仓 |
+| 定位 | 子系统 | 一句话定位 | 主控 · 平台 | 核心技术 | 源码状态 |
+|---|---|---|---|---|---|
+| 配套 | [Qt 三协议设备监控上位机](projects/qt-modbus-can-mqtt-client/) | Modbus / CAN / MQTT 三协议统一监控上位机 | Qt 5.15（Widgets / C++） | 串口 Modbus 主站 · CAN（candle）· QtMqtt · 后台线程收发 | 上位机源码已入仓 |
+| 配套 | [Qt 嵌入式微桌面](projects/qt-embedded-micro-desktop/) | 嵌入式 Linux 触摸屏桌面外壳 + 应用矩阵 + 软键盘 | i.MX6 嵌入式 Linux + Qt5 | 桌面外壳 · 应用开关管理 · 中英文软键盘输入法 · MQTT + HTTP OTA | 应用层与输入法源码已入仓 |
 
 ### L3 · 工业以太网运动控制
 
-| 子系统 | 一句话定位 | 主控 · 平台 | 核心技术 | 源码状态 |
-|---|---|---|---|---|
-| [EtherCAT 主站（IgH / RK3506）](projects/ethercat-master-igh-rk3506/) | RK3506 Linux 上的 IgH 主站与实时周期控制应用 | RK3506（ARM Linux） | IgH EtherCAT Master · CoE/PDO/DC · PREEMPT_RT / Xenomai · 内核子系统驱动 | 上位应用 / 联机测试工程 / 部署配置已入仓；IgH 协议栈本体未入仓 |
-| [EtherCAT 伺服从站 FOC](projects/hpm-ethercat-cia402-foc/) | RISC-V 从站 CiA402 状态机 + FOC 电机闭环 | 先楫 HPM5E3Y（RISC-V） | CiA402 从站 · FOC 双闭环 · SMO/HFI 无感 · 参数辨识 · CoE/PDO/DC | 应用层例程与配置已入仓；SDK/SSC 协议栈未入仓 |
+| 定位 | 子系统 | 一句话定位 | 主控 · 平台 | 核心技术 | 源码状态 |
+|---|---|---|---|---|---|
+| 核心候选 | [EtherCAT 主站（IgH / RK3506）](projects/ethercat-master-igh-rk3506/) | RK3506 Linux 上的 IgH 主站与实时周期控制应用 | RK3506（ARM Linux） | IgH EtherCAT Master · CoE/PDO/DC · PREEMPT_RT / Xenomai · 内核子系统驱动 | 上位应用 / 联机测试工程 / 部署配置已入仓；IgH 协议栈本体未入仓 |
+| 核心候选 | [EtherCAT 伺服从站 FOC](projects/hpm-ethercat-cia402-foc/) | RISC-V 从站 CiA402 状态机 + FOC 电机闭环 | 先楫 HPM5E3Y（RISC-V） | CiA402 从站 · FOC 双闭环 · SMO/HFI 无感 · 参数辨识 · CoE/PDO/DC | 应用层例程与配置已入仓；SDK/SSC 协议栈未入仓 |
+
+> **定位说明**：「核心候选」两块对应运动控制与工业以太网方向，含金量最高，建议择其一做出真机闭环与实测数据作为主攻；「配套」四块作为 MCU 固件、联网、上位机与 HMI 能力的佐证，陈述时简写；规划项不计入已实现能力。
 
 ### 规划中项目（讲义 / 源码未到位，暂未入仓）
 
