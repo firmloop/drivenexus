@@ -129,7 +129,7 @@ edge-computing  on-device-ai  buildroot  rk3588  bms  battery-management
 |---|---|
 | 01 C 语言、02 数据结构 | 全层编程基础 |
 | 08 C++ | L2 Qt 上位机 / 嵌入式微桌面 |
-| 03 电路设计 / PCB | L1、L3 板级硬件设计 |
+| 03 电路设计 / PCB | L3 主控板 / 子板与辅助调试板硬件设计；L1 终端 / 网关板为课程参考板，未含本人 PCB 工程 |
 | 04 STM32F103 HAL、06 STM32F407 HAL | L1 终端 / 网关固件开发 |
 | 09 Qt 图形界面开发 | L2 交互层 |
 | 11 Linux 系统、12 Linux 应用开发、13 Linux 驱动开发 | L2 嵌入式 Linux、L3 主站 |
@@ -161,6 +161,10 @@ edge-computing  on-device-ai  buildroot  rk3588  bms  battery-management
 - **RT-Thread**：线程调度、设备框架、动态内存堆、ulog、板级 BSP 驱动接入。
 - **嵌入式 Linux**：U-Boot / Rootfs 移植，GPIO / input / IIO / IIC / 串口 / CAN / 网卡等内核子系统驱动。
 - **RISC-V MCU**：先楫 HPM5E3Y，DSP/SIMD 指令，片上 ESC 与 PHY。
+
+### 硬件设计
+- **主控板 / 子板（随 L3 运动控制项目）**：RK3506 底板、MIPI LCD 子板、HPM5E3Y 从站主控板的原理图与 PCB Layout 由本人完成（EasyEDA 工程，未入仓）；板上核心模组、电机与编码器为采购成品部件。
+- **辅助调试 / 电源板**：USBToTTL 串口板、CANable CAN 适配器（Altium，含原理图、PCB、封装库、BOM 与贴片坐标）；LogicV2 逻辑分析仪、PowerX 电源板（EasyEDA）。EDA 工程属硬件源文件，未纳入 Git 仓。
 
 ### 通信与总线
 - 现场总线：Modbus RTU、CANOpen、CAN-FD、EtherCAT（主站 IgH / 从站 SSC）。

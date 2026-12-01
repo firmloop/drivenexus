@@ -21,6 +21,8 @@
 | 电机 | 雷赛 BLM57050-1000 无刷电机（例程默认） |
 | 工具链 | Segger Embedded Studio、HPM SDK（CMake / Ninja）、SSC Tool、vofa+ 上位机 |
 
+> **硬件归属**：HPM5E3Y 从站主控板的原理图与 PCB Layout 由本人完成（EasyEDA Pro 工程 `HPM5E3Y.eprj2`）；EDA 工程体积超出 Git 收录上限且属硬件源文件，未纳入本仓，仓内仅保留应用层例程、配置与文档。电机、编码器等为外接成品部件，非本人设计。
+
 ## 板载器件（原理图印证，HPM5E3Y-V11）
 
 | 类别 | 器件 |
