@@ -96,9 +96,15 @@
 ### 软键盘输入法
 - 工程分三层：`core`（核心功能库 `libcore`）、`ui`（组件库 `libui`）、`imvirtualkeyboard`（输入法插件 `libIM`，含拼音引擎与字典 `dict_pinyin.dat`）；
 - 作为 Qt `platforminputcontexts` 插件加载，输入框聚焦时自动弹出软键盘，支持中英文输入；部署路径通过 `QT_PLUGIN_PATH` 或系统插件目录指定。
+- 显示模式：默认跟随输入框位置；应用可经 `qApp->setProperty("bottom", true)` 让键盘固定在窗口底部。
 
 ### MQTT 上云与 HTTP OTA
-- 传感器数据组 JSON 经 MQTT 上报云平台；
+- 传感器数据组 JSON 经 MQTT 上报云平台；设备侧主题约定：
+  - 遥测上报：`v1/devices/me/telemetry`
+  - 属性上报：`v1/devices/me/attributes`
+  - RPC 请求：`v1/devices/me/rpc/request/+`；RPC 响应：`v1/devices/me/rpc/response/<requestId>`
+- 上行遥测字段（源码实测）：`TP` 温度、`RH` 湿度、`VR` 电位器电压、`VO` 母线电压、`CU` 电流、`PW` 功率、`CPU` CPU 温度；
+- 下行 RPC 以 `method` + `params` 下发：`led1Set` / `led2Set` / `beepSet` 等置位命令，`led1Status` / `led2Status` / `io1Status` / `beepStatus` 等状态查询，状态经响应主题回发平台；
 - `http_ota`：`startDownload(host, fwSize, downloadDir, …)` 经 HTTP 拉取固件，`progress(percent)` 上报进度，`finished(success, error)` 回调结果，校验算法支持 CRC32；固件落地设备 `download/` 目录。
 
 ## 目录结构

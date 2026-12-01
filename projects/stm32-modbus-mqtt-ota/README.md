@@ -55,11 +55,14 @@
 
 ### Modbus RTU 从站
 - 接收串口帧 → 校验设备地址/功能码/CRC → 解析保持寄存器请求 → 组装应答帧返回。
+- 串口参数：RTU 从站默认地址 `1`，波特率 `115200`，`MB_PAR_NONE` 无校验（`eMBInit(MB_RTU, SlaveAddress, 0, 115200, MB_PAR_NONE)`）。
 - 命令位定义：`LED1_CMD`、`LED2_CMD`、`BEEP_CMD`、`RELAY_CMD`，写入对应寄存器位即驱动外设。
 
 ### MQTT 上下行
-- 上行：每 5 秒采集一次数据，通过 `MQTT_SendData()` 上报云平台。
+- 上行：每 5 秒采集一次数据，经 `MQTT_SendData()` 发布到主题 `STM32V9/UPLoad/<CPUID>`。
 - 下行：订阅 `STM32V9/DownLoad/<CPUID>` 主题，`MQTT_Parse_JsonData()` 用 cJSON 解析服务器下发命令并执行。
+- 示例 broker：`broker.emqx.io`，端口 `1883`（联调时按现场平台修改）。
+- 设备标识：CPUID 由 MCU 唯一 ID 寄存器 `0x1FFFF7F0` / `0x1FFFF7EC` / `0x1FFFF7E8` 三段读取，按 `%08X%08X%08X` 拼成 24 位十六进制串，作为上下行主题后缀。
 - 连接流程：`ESP8266_Connect_MQTTServer()` 完成模组接入、用户配置（`AT+MQTTUSERCFG`）、建连（`AT+MQTTCONN`）与订阅（`AT+MQTTSUB`）。
 
 ### CANOpen 从站
