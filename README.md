@@ -64,7 +64,7 @@ edge-computing  on-device-ai  buildroot  rk3588  bms  battery-management
 | 定位 | 子系统 | 一句话定位 | 主控 · 平台 | 核心技术 | 源码状态 |
 |---|---|---|---|---|---|
 | 核心候选 | [EtherCAT 主站（IgH / RK3506）](projects/ethercat-master-igh-rk3506/) | RK3506 Linux 上的 IgH 主站与实时周期控制应用 | RK3506（ARM Linux） | IgH EtherCAT Master · CoE/PDO/DC · PREEMPT_RT / Xenomai · 内核子系统驱动 | 上位应用 / 联机测试工程 / 部署配置已入仓；IgH 协议栈本体未入仓 |
-| 核心候选 | [EtherCAT 伺服从站 FOC](projects/hpm-ethercat-cia402-foc/) | RISC-V 从站 CiA402 状态机 + FOC 电机闭环 | 先楫 HPM5E3Y（RISC-V） | CiA402 从站 · FOC 双闭环 · SMO/HFI 无感 · 参数辨识 · CoE/PDO/DC | 应用层例程与配置已入仓；SDK/SSC 协议栈未入仓 |
+| 核心候选 | [EtherCAT 伺服从站 FOC](projects/hpm-ethercat-cia402-foc/) | RISC-V 从站 CiA402 状态机 + FOC 电机闭环 | 先楫 HPM5E3Y（RISC-V） | CiA402 从站 · FOC 三环级联 · SMO/HFI 无感 · 参数辨识 · CoE/PDO/DC | 应用层例程与配置已入仓；SDK/SSC 协议栈未入仓 |
 
 > **定位说明**：「核心候选」两块对应运动控制与工业以太网方向，含金量最高，建议择其一做出真机闭环与实测数据作为主攻；「配套」四块作为 MCU 固件、联网、上位机与 HMI 能力的佐证，陈述时简写；规划项不计入已实现能力。
 
@@ -80,7 +80,7 @@ edge-computing  on-device-ai  buildroot  rk3588  bms  battery-management
 ## 端到端链路
 
 - **采集上云闭环**（L1 ↔ 云平台 / L2）：L1 终端 / 网关采集传感器与总线数据 → Modbus / CAN 现场总线或 MQTT 上报云平台 → L2 上位机三协议统一监控 → 下行命令经总线 / 网络解析执行。
-- **运动控制闭环**（L3 主站 ⇄ 从站）：主站 IgH 周期下发位置 / 速度指令 → 从站 CiA402 状态机切换 → FOC 电流 / 速度 / 位置双闭环 → 编码器反馈回传，DC 分布式时钟同步多轴协同。
+- **运动控制闭环**（L3 主站 ⇄ 从站）：主站 IgH 周期下发位置 / 速度指令 → 从站 CiA402 状态机切换 → FOC 电流 / 速度 / 位置三环级联 → 编码器反馈回传，DC 分布式时钟同步多轴协同。
 
 ## 跨子系统交互矩阵
 
@@ -127,12 +127,12 @@ edge-computing  on-device-ai  buildroot  rk3588  bms  battery-management
 
 | 基础模块 | 支撑层级 / 子系统 |
 |---|---|
-| 01 C 语言、02 数据结构 | 全层编程基础 |
-| 08 C++ | L2 Qt 上位机 / 嵌入式微桌面 |
-| 03 电路设计 / PCB | L3 主控板 / 子板与辅助调试板硬件设计；L1 终端 / 网关板沿用既有原理图与外设，不含本人 PCB 工程 |
-| 04 STM32F103 HAL、06 STM32F407 HAL | L1 终端 / 网关固件开发 |
-| 09 Qt 图形界面开发 | L2 交互层 |
-| 11 Linux 系统、12 Linux 应用开发、13 Linux 驱动开发 | L2 嵌入式 Linux、L3 主站 |
+| C 语言、数据结构 | 全层编程基础 |
+| C++ | L2 Qt 上位机 / 嵌入式微桌面 |
+| 电路设计 / PCB | L3 主控板 / 子板与辅助调试板硬件设计；L1 终端 / 网关板沿用既有原理图与外设，不含本人 PCB 工程 |
+| STM32F103 HAL、STM32F407 HAL | L1 终端 / 网关固件开发 |
+| Qt 图形界面开发 | L2 交互层 |
+| Linux 系统、Linux 应用开发、Linux 驱动开发 | L2 嵌入式 Linux、L3 主站 |
 
 > 本仓收录已落地的端到端实战子系统（另列两个规划待入工程），单点练习例程不在本仓重复归集；上表用于说明各实战模块背后对应的底层能力脉络。
 
@@ -140,11 +140,11 @@ edge-computing  on-device-ai  buildroot  rk3588  bms  battery-management
 
 | 岗位方向 | 对应子系统 | 可展示的核心能力 |
 |---|---|---|
-| MCU 固件开发 | 05 OTA 终端、07 RT-Thread 网关 | 外设驱动、中断/DMA、协议栈接入、FreeRTOS/RT-Thread 多任务、双分区 OTA |
-| 嵌入式联网 / 物联网网关 | 07 网关、05 终端 | lwIP、MQTT/HTTP 上云、ThingsBoard 遥测/RPC、Modbus/CAN 现场总线 |
-| Qt 上位机 / 嵌入式 HMI | 10 上位机、14 微桌面 | Qt Widgets 多协议交互、后台线程与信号槽、嵌入式桌面外壳、输入法插件 |
-| 嵌入式 Linux / 驱动开发 | 15 主站、14 微桌面 | 系统移植、内核子系统驱动、设备树、字符设备、实时内核 |
-| 运动控制 / 电机驱动 | 16 从站 FOC、15 主站 | FOC 双闭环、有感/无感算法、参数辨识、CiA402、EtherCAT 主从站与 DC 同步 |
+| MCU 固件开发 | OTA 终端、RT-Thread 网关 | 外设驱动、中断/DMA、协议栈接入、FreeRTOS/RT-Thread 多任务、双分区 OTA |
+| 嵌入式联网 / 物联网网关 | RT-Thread 网关、OTA 终端 | lwIP、MQTT/HTTP 上云、ThingsBoard 遥测/RPC、Modbus/CAN 现场总线 |
+| Qt 上位机 / 嵌入式 HMI | Qt 上位机、Qt 微桌面 | Qt Widgets 多协议交互、后台线程与信号槽、嵌入式桌面外壳、输入法插件 |
+| 嵌入式 Linux / 驱动开发 | EtherCAT 主站、Qt 微桌面 | 系统移植、内核子系统驱动、设备树、字符设备、实时内核 |
+| 运动控制 / 电机驱动 | 从站 FOC、EtherCAT 主站 | FOC 三环级联、有感/无感算法、参数辨识、CiA402、EtherCAT 主从站与 DC 同步 |
 
 ## 评审阅读路径
 
@@ -172,8 +172,8 @@ edge-computing  on-device-ai  buildroot  rk3588  bms  battery-management
 - 协议细节：PDO 过程数据映射、SDO 对象字典、CoE、CiA402 伺服状态机、DC 分布式时钟同步。
 
 ### 电机控制
-- **FOC**：Clarke/Park、SVPWM、电流环 / 速度环 / 位置环 PI 双闭环。
-- **无感方案**：滑模观测器（SMO）、方波高频注入（HFI）、HFI/SMO 切换。
+- **FOC**：Clarke/Park、SVPWM、电流环 / 速度环 / 位置环 PI 三环级联。
+- **无感方案**：滑模观测器（SMO）、方波高频注入（HFI）两种并列无感方案（归档为独立对照例程，未做在线互切）。
 - **辅助算法**：离线参数辨识（磁链、Ld/Lq、相电阻）；ABZ/QEI/霍尔/多摩川/磁编反馈。
 
 ### 上位机与人机界面

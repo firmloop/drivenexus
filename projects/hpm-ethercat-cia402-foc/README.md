@@ -16,7 +16,7 @@
 | 片上存储 | 1 MB Flash，544 KB SRAM；安全启动、AES/SHA、TRNG |
 | EtherCAT | 内置 ESC，3 端口；片内合封 2 颗百兆 MII PHY，直连网络变压器 |
 | 以太网 | 千兆以太网控制器（1 千兆 MAC + 2 百兆 PHY） |
-| 模拟前端 | 2×16 bit SAR ADC（2.5 MSPS，多通道同步采样），硬件 Sinc3 滤波器，隔离 ΔΣ 接口 |
+| 模拟前端 | 2×16 bit SAR ADC（2 MSPS，12 bit 精度时可达 4 MSPS，多通道同步采样），硬件 Sinc3 滤波器，隔离 ΔΣ 接口 |
 | 功率/反馈 | 高分辨率互补 PWM（死区插入、触发 ADC）；ABZ/QEI 正交编码器、霍尔、多摩川接口、AS5600 I²C 磁编码器 |
 | 电机 | 雷赛 BLM57050-1000 无刷电机（例程默认） |
 | 工具链 | Segger Embedded Studio、HPM SDK（CMake / Ninja）、SSC Tool、vofa+ 上位机 |
@@ -54,7 +54,7 @@
 ## 技术栈
 
 - 控制算法：FOC 磁场定向、SVPWM、电流环 / 速度环 / 位置环 PI、前馈与滤波
-- 无感方案：滑模观测器（SMO）、方波高频注入（HFI）、HFI/SMO 双向切换
+- 无感方案：滑模观测器（SMO）、方波高频注入（HFI）两种并列对照例程（归档为独立工程，未做在线互切）
 - 现场总线：EtherCAT 从站（Beckhoff SSC 协议栈）、CoE（CANopen over EtherCAT）、PDO 过程数据、CiA402 伺服状态机、DC 同步
 - 电机库：HPM MCL（电机控制库，SDK 第三方组件）
 - 反馈：ABZ / QEI / 霍尔 / 多摩川 / AS5600 磁编
@@ -81,7 +81,7 @@
 |---|---|
 | `ecat_cia402.c` | 主程序：`CiA402_Init()` 初始化，进入 CiA402 状态机循环，对接 FOC 电机接口 |
 | `ecat_config.h` / `user_config.h` | 从站与应用配置 |
-| `motor/bldc_foc.c/.h` | 内嵌 FOC 电机控制：速度环 / 位置环初始化与设定、实际速度/位置读取、使能/失能 |
+| `motor/bldc_foc.c/.h` | 内嵌 FOC 电机控制：电流环 / 速度环 / 位置环初始化与设定、实际速度/位置读取、使能/失能 |
 | `motor/mcl_app_config.h` | MCL 电机应用配置 |
 | `SSC/Config/*.xml` | SSC Tool 从站配置文件 |
 | `SSC/ESI/*.xml` | 从站 ESI 设备描述（导入主站） |
@@ -92,7 +92,7 @@
 
 | 例程 | 算法 / 反馈 | 说明 |
 |---|---|---|
-| `bldc_foc` | 有感 FOC，ABZ/QEI | 硬/软电流环，速度环 + 位置环双闭环 |
+| `bldc_foc` | 有感 FOC，ABZ/QEI | 硬/软电流环，电流环 → 速度环 → 位置环三环级联 |
 | `bldc_block` | 梯形波方波，HALL/QEI | 速度 PID 闭环，正反转，FOC 对照基线 |
 | `bldc_smc` | 无感，滑模观测器（SMO） | 反电动势估算角度，空间矢量调制 |
 | `bldc_hfi` | 无感，方波高频注入（HFI） | 静止/低速角度估算，实验性例程 |
@@ -115,7 +115,7 @@
 - 主站经 PDO 下发控制字与目标位置/速度，从站回读实际位置/速度与状态字；
 - FOC 接口：`motor_speed_loop_set()` / `motor_position_loop_set()` 给定目标，`motor_get_actual_speed/position()` 反馈，`motor_enable/disable()` 使能。
 
-### FOC 双闭环
+### FOC 三环级联
 - 电流环：ADC 采样相电流 → Clarke/Park 变换 → 电流 PI → SVPWM 输出互补 PWM；
 - 速度环 / 位置环：编码器或观测器反馈角度/速度，外环 PI 给定电流指令；
 - 有感用 ABZ/QEI/霍尔/磁编反馈；无感由 SMO 或 HFI 估算角度。

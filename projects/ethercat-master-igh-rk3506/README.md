@@ -102,6 +102,8 @@
 | `servo_backend.c` | 后端协议适配层：把 UI Socket 协议接到底层伺服驱动，管理启动接管、状态快照与周期交换 |
 | `Rockchip_MADHT1505BA1.c/.h` | 伺服底层驱动：IgH Master 句柄、PDO 映射、实时周期线程、DC 同步、目标位置交换与状态读取 |
 | `servo_protocol.h` | UI ↔ 后端 Socket 协议：命令字、运动模式、状态字、编码器/电子齿轮比、周期频率、抖动统计 |
+| `ethercat_master_ioctl.h` | IgH 主站 ioctl 命令与域状态定义头文件 |
+| `CMakeLists.txt` | `motor_demo` 前端 / 后端 / 状态转储 / 实时守护的 CMake 构建入口 |
 | `servo_state_dump.c` | CiA402 状态字解析与状态转储工具，输出各轴就绪/使能/到位/故障等状态 |
 | `cpu_dma_latency_keeper.c` | PM QoS 守护：持续占用 `/dev/cpu_dma_latency` 写 0，抑制 CPU 进入 C-State 带来的唤醒延迟 |
 | `ui_scaler.c/.h` | 界面缩放适配工具；`timestamp.c/.h` 周期/状态时间戳工具 |
@@ -135,6 +137,7 @@ IgH 主站在目标板上的服务与网络配置参考。
 | `ethercatctl.in` | 主站启停控制脚本 |
 | `ifup-eoe.sh` | EoE（EtherCAT over Ethernet）网络接口 up 脚本 |
 | `ethercat.bash_completion` | `ethercat` 命令行补全 |
+| `Makefile.am` | 部署配置 automake 构建描述 |
 
 ## 关键流程
 
@@ -144,17 +147,17 @@ IgH 主站在目标板上的服务与网络配置参考。
 4. **界面交互**：`servo_ui` 经 `/run/servo_backend.sock` 请求状态、下发点动/回零/正反转等指令，LVGL 定时刷新仪表盘与状态面板。
 5. **链路守护与回落**：后台链路守护持续检测网卡载波；掉线超阈值时停止后端并卸载主站模块，恢复后重新拉起。
 
-## 开发章节体系
+## 能力阶段划分
 
-| 阶段 | 章节 | 内容 |
+| 阶段 | 能力域 | 内容 |
 |---|---|---|
-| 硬件设计 | 第 01 章 | RK3506 底板原理图（电源 / 以太网 / RS232 / RS485 / CAN）与 PCB Layout |
-| 处理器与平台 | 第 02–03 章 | RK3506 处理器架构、开发平台介绍、核心板与启动方式 |
-| SDK 与系统移植 | 第 05–08 章 | SDK 软件架构、Bootloader 开发、Rootfs 开发 |
-| 内核驱动 | 第 09–18 章 | GPIO / input / IIO(ADC) / IIC / 串口 / CAN / SD / USB / 网卡 / LCD 子系统驱动 |
-| 总线协议 | 第 19 章 | EtherCAT 概述、以太网 vs EtherCAT、帧结构与通讯速度 |
-| 主站协议栈 | 第 20–21 章 | IgH 主站源码结构、IgH 主站移植与联机测试 |
-| 主站应用 | 第 22 章 | 主站电机控制实现（AI 编码辅助环境 + 主站控制程序） |
+| 硬件设计 | 原理图与 PCB | RK3506 底板原理图（电源 / 以太网 / RS232 / RS485 / CAN）与 PCB Layout |
+| 处理器与平台 | 架构与启动 | RK3506 处理器架构、开发平台介绍、核心板与启动方式 |
+| SDK 与系统移植 | 系统软件 | SDK 软件架构、Bootloader 开发、Rootfs 开发 |
+| 内核驱动 | 子系统驱动 | GPIO / input / IIO(ADC) / IIC / 串口 / CAN / SD / USB / 网卡 / LCD 子系统驱动 |
+| 总线协议 | EtherCAT 基础 | EtherCAT 概述、以太网 vs EtherCAT、帧结构与通讯速度 |
+| 主站协议栈 | IgH 移植 | IgH 主站源码结构、IgH 主站移植与联机测试 |
+| 主站应用 | 电机控制 | 主站电机控制实现（AI 编码辅助环境 + 主站控制程序） |
 
 ## 关键要点
 

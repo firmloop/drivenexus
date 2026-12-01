@@ -33,7 +33,7 @@ im/
 ## 2. 编译
 
 ```bash
-cd /home/linux/emb/14-desktop/im
+cd <工程根>/im
 
 # 清理旧的构建
 rm -rf build
@@ -48,11 +48,11 @@ make -j$(nproc)
 
 ## 3. 部署文件
 
-**重要**：若你的 Qt 应用（如 Wifi）是用**本地 Qt**（如 `/home/linux/Qt/5.15.2/gcc_64`）编译的，插件必须放到**该 Qt 的插件目录**或通过 `QT_PLUGIN_PATH` 指定，不能只拷贝到 `/usr/lib/qt5/`（系统 Qt5 路径）。
+**重要**：若你的 Qt 应用（如 Wifi）是用**本地 Qt**（如 `<本地 Qt 5.15.2 安装目录>/gcc_64`）编译的，插件必须放到**该 Qt 的插件目录**或通过 `QT_PLUGIN_PATH` 指定，不能只拷贝到 `/usr/lib/qt5/`（系统 Qt5 路径）。
 
 ```bash
 # 输出目录
-OUTPUT_DIR="/home/linux/emb/14-desktop/desktop/im"
+OUTPUT_DIR="<工程根>/desktop/im"
 
 # 1. 拷贝动态库到系统目录（或应用程序目录）
 sudo cp $OUTPUT_DIR/lib/libcore.so* /usr/lib/
@@ -67,11 +67,11 @@ sudo cp $OUTPUT_DIR/plugins/platforminputcontexts/libIM.so \
 # 方式 B：应用使用【本地 Qt 5.15.2】时，拷贝到该 Qt 的插件目录
 # 用 ldd your_app 查看应用链接的 Qt 路径，再拷贝到对应 plugins 目录
 sudo cp $OUTPUT_DIR/plugins/platforminputcontexts/libIM.so \
-    /home/linux/Qt/5.15.2/gcc_64/plugins/platforminputcontexts/
+    <本地 Qt 5.15.2 安装目录>/gcc_64/plugins/platforminputcontexts/
 
 # 3. 拷贝拼音词典
 sudo mkdir -p /usr/share/pinyin/3rdparty/pinyin/data
-sudo cp /home/linux/emb/14-desktop/im/imvirtualkeyboard/pinyininputmethod/pinyin/data/dict_pinyin.dat \
+sudo cp <工程根>/im/imvirtualkeyboard/pinyininputmethod/pinyin/data/dict_pinyin.dat \
     /usr/share/pinyin/3rdparty/pinyin/data/
 
 # 4. 更新动态库缓存
@@ -115,20 +115,20 @@ QT_IM_MODULE=im qtcreator
 arm-linux-gnueabihf-gcc --version
 
 # 检查 Qt 交叉编译工具
-/home/linux/emb/buildroot/output/host/bin/qmake --version
+<Buildroot host 目录>/bin/qmake --version
 ```
 
 ## 2. 交叉编译
 
 ```bash
-cd /home/linux/emb/14-desktop/im
+cd <工程根>/im
 
 # 清理旧的构建
 rm -rf build
 
 # 使用交叉编译工具链的 qmake
 mkdir -p build/imx6 && cd build/imx6
-/home/linux/emb/buildroot/output/host/bin/qmake ../../im.pro CONFIG+=release
+<Buildroot host 目录>/bin/qmake ../../im.pro CONFIG+=release
 
 # 编译
 make -j$(nproc)

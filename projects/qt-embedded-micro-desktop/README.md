@@ -104,7 +104,7 @@
   - 属性上报：`v1/devices/me/attributes`
   - RPC 请求：`v1/devices/me/rpc/request/+`；RPC 响应：`v1/devices/me/rpc/response/<requestId>`
 - 上行遥测字段（源码实测）：`TP` 温度、`RH` 湿度、`VR` 电位器电压、`VO` 母线电压、`CU` 电流、`PW` 功率、`CPU` CPU 温度；
-- 下行 RPC 以 `method` + `params` 下发：`led1Set` / `led2Set` / `beepSet` 等置位命令，`led1Status` / `led2Status` / `io1Status` / `beepStatus` 等状态查询，状态经响应主题回发平台；
+- 下行 RPC 以 `method` + `params` 下发：`led1Set` / `led2Set` / `io1Set` / `beepSet` 等置位命令，`led1Status` / `led2Status` / `io1Status` / `beepStatus` 等状态查询，状态经响应主题回发平台；
 - `http_ota`：`startDownload(host, fwSize, downloadDir, …)` 经 HTTP 拉取固件，`progress(percent)` 上报进度，`finished(success, error)` 回调结果，校验算法支持 CRC32；固件落地设备 `download/` 目录。
 
 ## 目录结构

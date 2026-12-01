@@ -59,6 +59,8 @@
 | `08-rtthread-ota-http` | HTTP 下载 OTA | HTTP 分块拉取固件、写分区、CRC32 校验 |
 | `09-rtthread-ota-all` | 全量集成 | ADC + MQTT 上云 + HTTP OTA 一体化 |
 
+> 子工程编号沿用归档源码目录原名；其中 `04-rtthread-freemodbus-lvgl` 与 `04-rtthread-lvgl-gui` 同属归档既有编号，目录缺 `05` 为归档原貌，未做重排。
+
 ## 关键流程
 
 ### ThingsBoard 接入（MQTT）
@@ -66,7 +68,7 @@
   - 遥测上报：`v1/devices/me/telemetry`
   - 属性上报：`v1/devices/me/attributes`
   - RPC 请求：`v1/devices/me/rpc/request/+`
-  - RPC 响应：`v1/devices/me/rpc/response/`
+  - RPC 响应：`v1/devices/me/rpc/response/<requestId>`（按请求主题后缀回拼请求 ID）
 - 流程：`mqtt_start()` 建连 → 发布初始属性 → `mqtt_telemetry()` 每 5 秒周期上报设备状态；RPC 回调按主题后缀解析下行命令并回复响应。
 
 ### HTTP OTA 升级

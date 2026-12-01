@@ -44,7 +44,7 @@
 |---|---|---|
 | `01-modbus` | Modbus RTU 从站 | 串口帧解析、保持寄存器读写、命令位控制 LED/蜂鸣器/继电器 |
 | `02-modbus-freertos` | Modbus + FreeRTOS | 在 RTOS 多任务下运行 Modbus 从站 |
-| `03-mqtt-wifi` | MQTT over WiFi | ESP8266 接入 EMQ  broker，定时上报、订阅下发 |
+| `03-mqtt-wifi` | MQTT over WiFi | ESP8266 接入 EMQ broker，定时上报、订阅下发 |
 | `04-mqtt-4g` | MQTT over 4G | 4G 模组接入 MQTT 云平台 |
 | `05-mqtt-freertos` | MQTT + FreeRTOS | RTOS 任务化的 MQTT 联网上报与命令解析 |
 | `06-canopen` | CANOpen 从站 | CAN 总线通信、对象字典、SDO 读写 |
@@ -165,8 +165,8 @@ src/
 
 ## 运行样例
 
-- **串口**：上电初始化后串口打印 `Uart1 init is ok`、`Modbus Test`；周期采集温湿度、电压、电流、电位器电压与 CPU 温度写入保持寄存器。
-- **Modbus 从站**：主机按功能码 03 读保持寄存器——`0x0003` 电压 `vl`、`0x0004` 电流 `cu`、`0x0006` 电位器电压 `vr`；写命令位可控制 LED1 / LED2 / 蜂鸣器 / 继电器。
+- **串口**：上电初始化后串口打印 `Uart1 init is ok`、`Modbus Test`；周期采集温湿度、电压、电流、电位器电压与内部温度通道采样值（按温度公式换算，F103 片内温度通道未上机核实，不作为实测片温陈述）写入保持寄存器。
+- **Modbus 从站**：主机按功能码 03 读保持寄存器——`0x0003` 电压 `Voltage`、`0x0004` 电流 `Current`、`0x0005` 功率 `Pow`、`0x0006` 电位器电压 `VR`、`0x0007` 内部温度通道采样值；写命令位可控制 LED1 / LED2 / 蜂鸣器 / 继电器。
 - **MQTT**：WiFi / 4G 模组接入 broker 后定时上行采集报文，订阅下行主题并解析 JSON 命令执行；连接状态在串口与指示灯可见。
 - **CANOpen**：CAN 帧收发与对象字典 SDO 上传/下载应答。
 
