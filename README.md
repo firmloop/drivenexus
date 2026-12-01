@@ -1,4 +1,6 @@
-# 嵌入式全栈参考系统 · Embedded Full-Stack Reference System
+# DriveNexus · 智能装备嵌入式电控平台
+
+> **DriveNexus** — Embedded Control Platform for Smart Equipment ｜ 面向智能装备与机器人的成套电控参考平台：设备接入、监控交互、伺服运动控制，经总线与网络协同。
 
 ![License](https://img.shields.io/badge/License-MIT-blue.svg)
 ![C](https://img.shields.io/badge/C-STM32%20%2F%20RISC--V-orange.svg)
@@ -7,9 +9,9 @@
 ![Bus](https://img.shields.io/badge/Bus-Modbus%20%2FCANopen%20%2FEtherCAT-lightgrey.svg)
 ![Motion](https://img.shields.io/badge/Motion-FOC%20%2FCiA402%20%2FMotor--Control-red.svg)
 
-一套按**同一套工业嵌入式产品主线**组织的全栈参考系统：从现场采集终端、边缘联网网关，到上位机 / 嵌入式 HMI 交互，再到 EtherCAT 主站与从站 FOC 伺服运动控制。六个工程是该系统在不同硬件平台上的子系统，各自独立构建、经总线 / 网络 / 协议协同，覆盖 **MCU 固件 → RTOS 联网 → Qt 交互 → 工业以太网主从站** 的完整能力链路。
+DriveNexus 是一套面向**智能装备与机器人**的成套嵌入式电控参考平台：设备终端与边缘网关负责现场采集、总线接入与上云升级；上位机与嵌入式 HMI 提供统一监控与人机交互；EtherCAT 主站与 FOC 伺服从站构成实时运动控制层。各模块在不同硬件平台上独立构建，经 Modbus / CAN / MQTT / EtherCAT 协同；平台后续向 RK3588 端侧 AI 音视频边缘控制器、BMS 电池管理系统扩展，覆盖 **MCU 固件 → RTOS 联网 → Qt 交互 → 工业以太网主从站 → Linux 边缘计算 → 电源管理** 的完整电控链路。
 
-> 仓库仅纳入应用层源码、工程定义与自有配置；HAL / 标准库、RT-Thread 内核、lwIP、FreeModbus、LVGL、QtMqtt、HPM SDK、SSC 协议栈、IgH 协议栈本体等第三方依赖未复制进仓，各子系统 README 的「依赖与获取」一节注明了名称、用途与官方获取方式。
+> 本仓为产品级**参考实现**（参考设计与工程样板），非量产商品固件；仓库仅纳入应用层源码、工程定义与自有配置，HAL / 标准库、RT-Thread 内核、lwIP、FreeModbus、LVGL、QtMqtt、HPM SDK、SSC 协议栈、IgH 协议栈本体等第三方依赖未复制进仓，各模块 README 的「依赖与获取」一节注明了名称、用途与官方获取方式。
 
 ### GitHub Topics 关键词
 
@@ -19,11 +21,12 @@
 embedded  stm32  freertos  rt-thread  rtos  lwip  modbus  canopen  can-fd
 mqtt  iot  ethercat  industrial-ethernet  cia402  foc  motor-control
 qt  lvgl  embedded-linux  ota  risc-v  hpm  i-mx6  rockchip
+edge-computing  on-device-ai  buildroot  rk3588  bms  battery-management
 ```
 
-## 系统总览
+## 产品总览
 
-![嵌入式全栈参考系统分层架构总览](assets/architecture-overview.png)
+![DriveNexus 产品分层架构总览](assets/architecture-overview.png)
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────┐
@@ -40,7 +43,7 @@ qt  lvgl  embedded-linux  ota  risc-v  hpm  i-mx6  rockchip
 
 - **L1** 负责现场数据采集、总线接入与上云升级；**L2** 面向人做统一监控与本地交互；**L3** 负责实时运动控制。三层为逻辑域划分，硬件平台相互独立，子系统之间通过 Modbus / CAN / MQTT / EtherCAT 对接。
 
-## 子系统导航
+## 产品模块与导航
 
 ### L1 · 现场终端与边缘节点
 
@@ -63,6 +66,15 @@ qt  lvgl  embedded-linux  ota  risc-v  hpm  i-mx6  rockchip
 | [EtherCAT 主站（IgH / RK3506）](projects/ethercat-master-igh-rk3506/) | RK3506 Linux 上的 IgH 主站与实时周期控制应用 | RK3506（ARM Linux） | IgH EtherCAT Master · CoE/PDO/DC · PREEMPT_RT / Xenomai · 内核子系统驱动 | 上位应用 / 联机测试工程 / 部署配置已入仓；IgH 协议栈本体未入仓 |
 | [EtherCAT 伺服从站 FOC](projects/hpm-ethercat-cia402-foc/) | RISC-V 从站 CiA402 状态机 + FOC 电机闭环 | 先楫 HPM5E3Y（RISC-V） | CiA402 从站 · FOC 双闭环 · SMO/HFI 无感 · 参数辨识 · CoE/PDO/DC | 应用层例程与配置已入仓；SDK/SSC 协议栈未入仓 |
 
+### 规划中项目（讲义 / 源码未到位，暂未入仓）
+
+> 以下两个工程随课程后续更新，目前**讲义 PDF 与源码均未归档**，仓内不含其实现，不计入已具备的能力；待源码到位后按同一清洗口径归集，并在本表补全技术栈与源码状态。
+
+| 规划工程 | 平台 · 方向 | 预期技术栈 | 状态 |
+|---|---|---|---|
+| 端侧 AI 音视频边缘计算控制器 | RK3588 · 边缘计算 | Linux 驱动 / 设备树、Buildroot 与 Ubuntu 系统定制、端侧 AI 模型部署、音视频边缘计算 | 规划待入 |
+| BMS 电池管理系统 | BQ76930 · 电源管理 | 模拟前端采样、均衡 / 保护策略、BMS 系统开发 | 规划待入 |
+
 ## 端到端链路
 
 - **采集上云闭环**（L1 ↔ 云平台 / L2）：L1 终端 / 网关采集传感器与总线数据 → Modbus / CAN 现场总线或 MQTT 上报云平台 → L2 上位机三协议统一监控 → 下行命令经总线 / 网络解析执行。
@@ -70,7 +82,7 @@ qt  lvgl  embedded-linux  ota  risc-v  hpm  i-mx6  rockchip
 
 ## 跨子系统交互矩阵
 
-六个子系统并非孤立 demo，按现场总线、网络上云、运动控制三类通道两两对接。下图给出对接关系与通道类型：
+已入仓的六个子系统并非孤立 demo，按现场总线、网络上云、运动控制三类通道两两对接。下图给出对接关系与通道类型：
 
 ![跨子系统交互拓扑](assets/interaction-topology.png)
 
@@ -118,7 +130,7 @@ qt  lvgl  embedded-linux  ota  risc-v  hpm  i-mx6  rockchip
 | 09 Qt 图形界面开发 | L2 交互层 |
 | 11 Linux 系统、12 Linux 应用开发、13 Linux 驱动开发 | L2 嵌入式 Linux、L3 主站 |
 
-> 上表对应章节的**基础练习例程**已独立到配套的《嵌入式基础例程学习仓》（与本仓并列，按同一套清洗口径剔除第三方库、协议栈与编译产物）；本仓只收录六个端到端实战子系统，不重复归集单点练习源码。两个仓互补：学习仓练底层单项技能，本仓展示完整工程链路。
+> 上表对应章节的**基础练习例程**已独立到配套的《嵌入式基础例程学习仓》（与本仓并列，按同一套清洗口径剔除第三方库、协议栈与编译产物）；本仓收录已落地的端到端实战子系统（另列两个规划待入工程），不重复归集单点练习源码。两个仓互补：学习仓练底层单项技能，本仓展示完整工程链路。
 
 ## 能力 — 岗位方向映射
 
@@ -132,7 +144,7 @@ qt  lvgl  embedded-linux  ota  risc-v  hpm  i-mx6  rockchip
 
 ## 评审阅读路径
 
-1. **1 分钟概览**：本页「系统总览」与「端到端链路」，先建立分层与全链路认知；
+1. **1 分钟概览**：本页「产品总览」与「端到端链路」，先建立分层与全链路认知；
 2. **分层导航**：按 L1 → L2 → L3 进入对应子系统 README，看硬件平台、模块划分与关键流程；
 3. **关键链路**：重点读各项目「关键流程」与「难点与亮点」，理解主数据流与工程化取舍；
 4. **复核源码**：按「目录结构」到 `src/` 核对模块实现；面试应答要点见 `docs/面试准备指南.md`。
@@ -193,7 +205,7 @@ qt  lvgl  embedded-linux  ota  risc-v  hpm  i-mx6  rockchip
 
 ```
 .
-├── README.md                 # 本文件：系统总览、子系统导航与能力矩阵
+├── README.md                 # 本文件：产品总览、模块导航与能力矩阵
 ├── LICENSE                   # 代码许可声明
 ├── CONTRIBUTING.md            # 构建前置、代码与文档口径、提交规范
 ├── docs/
@@ -207,6 +219,8 @@ qt  lvgl  embedded-linux  ota  risc-v  hpm  i-mx6  rockchip
     ├── qt-embedded-micro-desktop/   # L2 · Qt 嵌入式微桌面
     ├── ethercat-master-igh-rk3506/   # L3 · EtherCAT 主站（IgH / RK3506）
     └── hpm-ethercat-cia402-foc/     # L3 · EtherCAT 伺服从站 FOC
+    # 规划待入：rk3588-edge-ai-controller（端侧 AI 音视频边缘控制器）、
+    #           bms-bq76930（电池管理系统），源码到位后按同一口径归集
 ```
 
 ## 复现与依赖说明
