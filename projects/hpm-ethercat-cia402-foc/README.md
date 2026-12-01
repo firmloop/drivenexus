@@ -6,7 +6,7 @@
 >
 > 跨系统对接关系与配对接口见根目录 README「跨子系统交互矩阵」。
 
-基于 **先楫 HPM5E3Y（RISC-V）** 单芯片的 EtherCAT 从站伺服驱动器：片内集成 EtherCAT 从站控制器（ESC）与双百兆 PHY，MCU 内完成电流采样、FOC 运算与 PWM 输出，经 **CiA402 协议** 挂到 EtherCAT 总线，由主站（TwinCAT 等）以 CSP/CSV 模式控制。项目覆盖硬件电源与接口设计、FOC 算法（有感 / 滑模无感 / 高频注入无感 / 参数辨识）、CoE 与 PDO 映射、DC 分布式时钟同步与双电机固件集成；联机验证情况见下文「运行验证」一节。
+基于 **先楫 HPM5E3Y（RISC-V）** 单芯片的 EtherCAT 从站伺服驱动器：片内集成 EtherCAT 从站控制器（ESC）与双百兆 PHY，MCU 内完成电流采样、FOC 运算与 PWM 输出，经 **CiA402 协议** 挂到 EtherCAT 总线，由主站（TwinCAT 等）以 CSP/CSV 模式控制。项目覆盖硬件电源与接口设计、FOC 算法（有感 / 滑模无感 / 高频注入无感 / 参数辨识）、CoE 与 PDO 映射、DC 分布式时钟同步；工程提供真实电机 FOC 与虚拟电机通信仿真两种模式，联机验证情况见下文「运行验证」一节。
 
 ## 硬件 / 平台
 
@@ -119,15 +119,32 @@
 - 电流环：ADC 采样相电流 → Clarke/Park 变换 → 电流 PI → SVPWM 输出互补 PWM；
 - 速度环 / 位置环：编码器或观测器反馈角度/速度，外环 PI 给定电流指令；
 - 有感用 ABZ/QEI/霍尔/磁编反馈；无感由 SMO 或 HFI 估算角度。
+- 工程配置参数（源码定值，非本机运行实测）：PWM 频率 20 kHz，死区 100 tick，电流环带宽 500；电流环与 ADC 采样周期为一个 PWM 周期，速度环周期为 5 个 PWM 周期。
 
 ### EtherCAT 从站数据通路
 - SSC Tool 导入 `Config.xml` 生成从站协议栈代码，打 `ssc_cia402.patch` 接入电机控制；
 - ESI XML 导入 TwinCAT，扫描从站、配置 PDO 映射与 DC 同步单元；
-- 支持虚拟电机模式（`CONFIG_CIA402_USING_ACTUAL_MOTOR=0`）先在无电机环境验证通信链路。
+- 编译开关 `CONFIG_CIA402_USING_ACTUAL_MOTOR`：`=1` 接入真实电机，编译 `motor/bldc_foc.c` 并启用 MCL 电机库与 ADC V2；`=0` 为虚拟电机模式，不编译 FOC 电机控制，先在无电机环境验证通信链路。
 
 ### EEPROM 初始化
-- 程序检查 ESC EEPROM 配置区 checksum；校验失败或 Product Code / Revision 不符时，用固件内 `eeprom.h` 数据初始化 EEPROM；
+- 程序检查 ESC EEPROM 配置区 checksum；校验失败或 Product Code / Revision 不符时，用固件内固化的 EEPROM 初始数据初始化 EEPROM；
+- EEPROM 由片上 Flash 模拟（`CONFIG_EEPROM_EMULATION=1`，预留 16 KB 仿真空间），回调见板级移植层 `port/hpm_ecat_e2p_emulation.c`（未入仓）；
 - 升级时 Revision Number 增大即可自动刷新 EEPROM，无需主站工具重新烧写。
+
+## 接口与内部连接
+
+| 接口 / 链路 | 用途 | 对应模块 / 位置 |
+|---|---|---|
+| EtherCAT PHY0 / PHY1（PA16–PA23） | 主站总线级联上行 / 下行链路 | SSC 协议栈 + ESC 板级移植层 `port/hpm_ecat_hw.c`、`hpm_ecat_phy.c`（未入仓） |
+| CANFD（PB8 / PB9，SIT1042A） | 板级 CAN 扩展与调试通信 | 板级外设层 |
+| RS485（PC8 / PC9，SP3485EN） | 多摩川编码器串口 | 板级外设层 |
+| I²C 编码器（PF12 / PF13） | AS5600 磁编码器读取 | 外设例程 `03-as5600-i2c` |
+| SPI 编码器（PC10–PC13） | 正交 / 磁编接口 | 板级外设层 |
+| 调试串口（PA0 / PA1，CH340E） | 启动日志与运行打印 | `ecat_cia402.c` 主程序 |
+| JTAG（PB27–PB30） | 在线仿真调试 | 板级调试口 |
+| 电机功率级（PD0–PD3 栅极驱动 + DON50N06 三相桥） | 三相互补 PWM 输出 | `motor/bldc_foc.c` FOC 输出级 |
+| 相电流采样（PF19/PF20/PF21，IA/IB/IC） | 三相相电流差分采样进 ADC | FOC 电流环反馈 |
+| 位置 / 速度反馈（QEI_A/B/Z、霍尔） | 编码器 / 霍尔位置速度反馈 | FOC 速度环 / 位置环反馈 |
 
 ## 目录结构
 
@@ -213,4 +230,4 @@ src/
 - **单芯片伺服**：ESC + PHY + 高性能 MCU 合一，片内完成采样—FOC—PWM 闭环，延迟低、BOM 精简；
 - **全谱系 FOC**：从方波基线到有感 FOC，再到 SMO / HFI 无感与参数辨识，覆盖主流电机控制方案；
 - **总线级伺服集成**：CiA402 状态机 + CoE/PDO + DC 同步，与主站 NC 轴闭环对接，是完整 EtherCAT 伺服从站；
-- **工程化细节**：EEPROM 自动初始化与版本升级、虚拟电机先行验证、双电机固件对照与整机验收流程。
+- **工程化细节**：EEPROM 自动初始化与版本升级、虚拟电机先行验证、整机联调与验收流程。
