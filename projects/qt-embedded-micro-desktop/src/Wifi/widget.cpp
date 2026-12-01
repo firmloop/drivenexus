@@ -8,8 +8,9 @@ Widget::Widget(QWidget *parent)
     // 设置pushbutton  check 模式
     ui->pushButton_connect->setCheckable(true);
     ui->lineEdit_passwd->setEchoMode(QLineEdit::Password);
-    ui->lineEdit_ssid->setText("lvluo");
-    ui->lineEdit_passwd->setText("ab123456..");
+    // 不内置示例 SSID / 密码，连接前在界面现场输入
+    ui->lineEdit_ssid->setText("");
+    ui->lineEdit_passwd->setText("");
 }
 
 Widget::~Widget()

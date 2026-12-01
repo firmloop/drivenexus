@@ -2,7 +2,7 @@
 
 > **DriveNexus** — Embedded Control Platform for Smart Equipment ｜ 面向智能装备与机器人的成套电控参考平台：设备接入、监控交互、伺服运动控制，经总线与网络协同。
 
-![License](https://img.shields.io/badge/License-MIT-blue.svg)
+[![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![C](https://img.shields.io/badge/C-STM32%20%2F%20RISC--V-orange.svg)
 ![C++](https://img.shields.io/badge/C%2B%2B-Qt%20Widgets-blueviolet.svg)
 ![RTOS](https://img.shields.io/badge/RTOS-FreeRTOS%20%2F%20RT--Thread-green.svg)
