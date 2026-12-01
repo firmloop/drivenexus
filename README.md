@@ -182,7 +182,7 @@ edge-computing  on-device-ai  buildroot  rk3588  bms  battery-management
 | MCU 固件 | STM32 HAL（F1 / F4） | 随课程工程自带，ST 官方 HAL 库 | STM32CubeF1 / F4 |
 | RTOS | FreeRTOS | 工程配置见 `FreeRTOSConfig.h` | FreeRTOS 官方 |
 | RTOS | RT-Thread | 线程 / 设备框架 / ulog | RT-Thread 官方 |
-| 网络栈 | lwIP | 网关工程使用 lwIP 2.0.3 | lwIP 官方 |
+| 网络栈 | lwIP | 网关工程以太网协议栈 | lwIP 官方 |
 | 总线 | FreeModbus | Modbus 主/从协议栈 | 开源 FreeModbus |
 | MQTT | paho-mqtt / QtMqtt | 网关 paho；上位机与微桌面 QtMqtt | Eclipse Paho / QtMqtt |
 | 持久化 | FAL / EasyFlash / SFUD | Flash 抽象、参数持久化、SPI Flash 驱动 | 开源组件包 |

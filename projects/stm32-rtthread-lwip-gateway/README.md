@@ -14,7 +14,7 @@
 |---|---|
 | 主控 | STM32F407ZGT6（Cortex-M4F，168 MHz） |
 | 外部存储 | W25Q128 SPI NOR Flash（SFUD 挂载，FAL 分区 + EasyFlash 持久化） |
-| 通信 | 以太网（lwIP 2.0.3）、RS485/Modbus、CAN、4G 模组（ML307） |
+| 通信 | 以太网（lwIP）、RS485/Modbus、CAN、4G 模组（ML307） |
 | 显示 | LVGL 图形界面（板端 + PC 模拟器） |
 | 工具链 | RT-Thread Studio / SCons、STM32CubeMX、Keil MDK / IAR |
 
