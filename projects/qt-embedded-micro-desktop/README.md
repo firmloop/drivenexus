@@ -126,7 +126,7 @@ src/
 └── simpleclient/        # 精简 MQTT 示例
 ```
 
-各应用含 `*.pro` 工程文件与 `*.cpp/*.h/*.ui` 源码；`im` 另含 `README.md` 部署指南与系统配置排查记录。
+各应用含 `*.pro` 工程文件与 `*.cpp/*.h/*.ui` 源码；`im` 另含 `README.md` 部署指南与故障排除说明。
 
 ## 构建与部署
 

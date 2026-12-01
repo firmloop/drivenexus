@@ -211,7 +211,7 @@ src/
 │   ├── ethercat.service.in / ethercatctl.in
 │   ├── ifup-eoe.sh
 │   └── ethercat.bash_completion
-└── notes/                      # 章节提炼与移植要点
+└── notes/                      # 移植落地备忘与概念对照
 ```
 
 ## 构建与部署

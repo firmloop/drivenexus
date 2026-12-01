@@ -28,9 +28,9 @@ im/
 
 ---
 
-# 一、Ubuntu 22.04 部署
+# 一、Ubuntu（PC）部署
 
-## 2. 编译
+## 1. 编译
 
 ```bash
 cd <工程根>/im
@@ -46,7 +46,7 @@ qmake ../im.pro -spec linux-g++ CONFIG+=release
 make -j$(nproc)
 ```
 
-## 3. 部署文件
+## 2. 部署文件
 
 **重要**：若你的 Qt 应用（如 Wifi）是用**本地 Qt**（如 `<本地 Qt 5.15.2 安装目录>/gcc_64`）编译的，插件必须放到**该 Qt 的插件目录**或通过 `QT_PLUGIN_PATH` 指定，不能只拷贝到 `/usr/lib/qt5/`（系统 Qt5 路径）。
 
@@ -80,7 +80,7 @@ sudo ldconfig
 
 **不拷贝系统目录时**：启动应用前设置 `QT_PLUGIN_PATH=$OUTPUT_DIR/plugins`，Qt 会从此路径加载插件。
 
-## 4. 配置环境变量
+## 3. 配置环境变量
 
 ```bash
 # 在 ~/.bashrc 或 /etc/profile 中添加
@@ -93,7 +93,7 @@ export QT_IM_MODULE=im
 QT_IM_MODULE=im ./your_qt_app
 ```
 
-## 5. 测试
+## 4. 测试
 
 ```bash
 # 启动任意 Qt 应用测试
@@ -139,7 +139,7 @@ make -j$(nproc)
 ### 方法一：SCP 部署
 
 ```bash
-# 设备 IP 地址
+# 设备 IP（示例地址，联调时替换为实际设备地址）
 DEVICE_IP=192.168.2.7
 
 # 1. 拷贝动态库
@@ -263,6 +263,8 @@ echo $QT_IM_MODULE
 ```bash
 ls -la /usr/lib/qt/plugins/platforminputcontexts/libIM.so
 ```
+
+**插件路径必须与应用实际链接的 Qt 一致**：先用 `ldd your_qt_app` 查看应用链接的 Qt 安装目录；应用用哪套 Qt 编译，插件就放到那套 Qt 的 `plugins/platforminputcontexts/` 下，或用 `QT_PLUGIN_PATH` 指向插件目录。只拷到系统 Qt5 路径、而应用链接的是另一套本地 Qt 时，插件不会被加载。
 
 ## 2. 中文输入无候选词
 
