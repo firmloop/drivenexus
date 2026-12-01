@@ -1,17 +1,21 @@
-# DriveNexus · 智能装备嵌入式电控平台
+# DriveNexus · 智能装备与移动机器人电控平台
 
-> **DriveNexus** — Embedded Control Platform for Smart Equipment ｜ 面向智能装备与机器人的成套电控参考平台：设备接入、监控交互、伺服运动控制，经总线与网络协同。
+> **DriveNexus** — Embedded Control Platform for Smart Equipment & Robots ｜ 面向智能装备与移动机器人的成套电控参考平台：现场采集执行、总线网络互联、人机监控、实时运动控制，并向边缘智能决策与电池电源管理扩展。
 
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![C](https://img.shields.io/badge/C-STM32%20%2F%20RISC--V-orange.svg)
 ![C++](https://img.shields.io/badge/C%2B%2B-Qt%20Widgets-blueviolet.svg)
 ![RTOS](https://img.shields.io/badge/RTOS-FreeRTOS%20%2F%20RT--Thread-green.svg)
-![Bus](https://img.shields.io/badge/Bus-Modbus%20%2FCANopen%20%2FEtherCAT-lightgrey.svg)
-![Motion](https://img.shields.io/badge/Motion-FOC%20%2FCiA402%20%2FMotor--Control-red.svg)
+![Bus](https://img.shields.io/badge/Bus-Modbus%2FCANopen%2FEtherCAT-lightgrey.svg)
+![Motion](https://img.shields.io/badge/Motion-FOC%20%2FCiA402%2FMotor--Control-red.svg)
+![Edge AI](https://img.shields.io/badge/Edge-AI%20%2F%20On--Device--AI-yellow.svg)
+![BMS](https://img.shields.io/badge/BMS-BQ76930%20%2FBattery--Management-lightgreen.svg)
 
-DriveNexus 是一套面向**智能装备与机器人**的成套嵌入式电控参考平台：设备终端与边缘网关负责现场采集、总线接入与上云升级；上位机与嵌入式 HMI 提供统一监控与人机交互；EtherCAT 主站与 FOC 伺服从站构成实时运动控制层。各模块在不同硬件平台上独立构建，经 Modbus / CAN / MQTT / EtherCAT 协同；平台后续向 RK3588 端侧 AI 音视频边缘控制器、BMS 电池管理系统扩展，覆盖 **MCU 固件 → RTOS 联网 → Qt 交互 → 工业以太网主从站 → Linux 边缘计算 → 电源管理** 的完整电控链路。
+DriveNexus 是一套面向**智能装备与移动机器人**的分布式电控参考平台：现场终端与边缘网关负责采集、总线接入与上云升级；上位机与嵌入式 HMI 提供统一监控与人机交互；EtherCAT 主站与 FOC 伺服从站构成实时运动控制层；平台后续向 RK3588 端侧边缘智能、BQ76930 电池管理两个方向扩展。各模块在不同硬件平台上独立构建，经 Modbus / CAN / MQTT / EtherCAT 协同，形成 **现场执行 → 采集联网 → 人机交互 → 实时控制 → 智能决策 → 供电管理** 的完整电控体系。
 
 > 本仓为产品级**参考实现**（参考设计与工程示例），非量产商品固件；仓库仅纳入应用层源码、工程定义与自有配置。HAL / 标准库、RT-Thread 内核、lwIP、FreeModbus、LVGL、QtMqtt、HPM SDK、SSC 协议栈、IgH 协议栈本体等第三方依赖未复制进仓，各模块 README 的「依赖与获取」一节注明了名称、用途与官方获取方式。
+
+> **分期口径**：一期为已落地的电控基础闭环（运动控制 + 采集联网 + 人机交互 + 跨端 OTA），源码已入仓；二期为规划扩展方向（边缘智能域、电源管理域），源码尚未到位，**不计入已实现能力**，仅在架构与路线图中预留位置与对接接口。
 
 ### GitHub Topics 关键词
 
@@ -29,62 +33,75 @@ edge-computing  on-device-ai  buildroot  rk3588  bms  battery-management
 ![DriveNexus 产品分层架构总览](assets/architecture-overview.png)
 
 ```
-┌──────────────────────────────────────────────────────────────────────────┐
-│  L2 · 人机交互与监控                                                        │
-│  Qt 三协议上位机（PC）          Qt 嵌入式微桌面（i.MX6 触摸屏 HMI）         │
-├──────────────────────────────────────────────────────────────────────────┤
-│  L1 · 现场终端与边缘节点                                                    │
-│  STM32 OTA 终端（F103）         RT-Thread 边缘网关（F407）                │
-├──────────────────────────────────────────────────────────────────────────┤
-│  L3 · 工业以太网运动控制                                                    │
-│  EtherCAT 主站（RK3506 Linux）  ⇄  从站 FOC 伺服（HPM5E3Y, RISC-V）       │
-└──────────────────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────────┐
+│ ⑤ 边缘智能域（二期规划 · RK3588）                                     │
+│   视觉 / 音视频采集 · 端侧模型推理 · 缺陷 / 姿态识别 · 预测性维护    │
+├─────────────────────────────────────────────────────────────────────┤
+│ ④ 人机交互域（一期 · L2）                                            │
+│   Qt 三协议监控上位机(PC)        Qt 嵌入式微桌面(i.MX6 HMI)           │
+├─────────────────────────────────────────────────────────────────────┤
+│ ③ 管控与实时运动控制域（一期 · L3 · 核心）                         │
+│   RK3506 主站(IgH / EtherCAT / DC)  ⇄  HPM5E3Y 从站(CiA402 + FOC) │
+├─────────────────────────────────────────────────────────────────────┤
+│ ② 现场采集执行域（一期 · L1）                                       │
+│   STM32F103 OTA 终端            RT-Thread F407 边缘网关             │
+├─────────────────────────────────────────────────────────────────────┤
+│ ① 电源管理域（二期规划 · BQ76930 BMS）                              │
+│   电芯电压 / 电流 / 温度采样 · 均衡 · 过充过放保护 · SOC 估算      │
+├─────────────────────────────────────────────────────────────────────┤
+│ 横向能力：Modbus / CAN / 以太网 / MQTT 通信族 · 跨端 OTA · 硬件设计  │
+└─────────────────────────────────────────────────────────────────────┘
 ```
 
-- **L1** 负责现场数据采集、总线接入与上云升级；**L2** 面向人做统一监控与本地交互；**L3** 负责实时运动控制。三层为逻辑域划分，硬件平台相互独立，子系统之间通过 Modbus / CAN / MQTT / EtherCAT 对接。
+- **一期（已落地）**：②现场采集执行、④人机交互、③管控与实时运动控制三类子系统，经现场总线与网络协同；③为核心深耕部分，②④为配套佐证。
+- **二期（规划待入）**：⑤边缘智能域在管控层之上做端侧推理与状态决策；①电源管理域为电池供电整机提供采样、保护与电量估算。两者接入现有通信族并入平台，不另起孤岛。
+- 各域硬件平台相互独立、可独立构建；旧分层标签 L1 / L2 / L3 与上域名的对应关系见下表导航。
 
 ## 产品模块与导航
 
-### L1 · 现场终端与边缘节点
+### 一期 · 已落地子系统（源码已入仓）
 
-| 定位 | 子系统 | 一句话定位 | 主控 · 平台 | 核心技术 | 源码状态 |
-|---|---|---|---|---|---|
-| 配套 | [STM32 物联网 OTA 终端](projects/stm32-modbus-mqtt-ota/) | 从 Modbus 到 MQTT/CANOpen，再到双分区 OTA 的工业终端 | STM32F103C8T6（Cortex-M3） | Modbus RTU · MQTT · CANOpen · FreeRTOS · BootLoader 双分区 OTA | 应用层源码已入仓 |
-| 配套 | [RT-Thread 边缘网关](projects/stm32-rtthread-lwip-gateway/) | 本地采集 → 上云 → 远程升级的边缘网关 | STM32F407ZGT6 + RT-Thread | lwIP · FreeModbus · LVGL · ThingsBoard MQTT · HTTP OTA · FAL/EasyFlash | 应用层与板级驱动已入仓 |
+#### L3 · 管控与实时运动控制域（核心）
 
-### L2 · 人机交互与监控
-
-| 定位 | 子系统 | 一句话定位 | 主控 · 平台 | 核心技术 | 源码状态 |
-|---|---|---|---|---|---|
-| 配套 | [Qt 三协议设备监控上位机](projects/qt-modbus-can-mqtt-client/) | Modbus / CAN / MQTT 三协议统一监控上位机 | Qt 5.15（Widgets / C++） | 串口 Modbus 主站 · CAN（candle）· QtMqtt · 后台线程收发 | 上位机源码已入仓 |
-| 配套 | [Qt 嵌入式微桌面](projects/qt-embedded-micro-desktop/) | 嵌入式 Linux 触摸屏桌面外壳 + 应用矩阵 + 软键盘 | i.MX6 嵌入式 Linux + Qt5 | 桌面外壳 · 应用开关管理 · 中英文软键盘输入法 · MQTT + HTTP OTA | 应用层与输入法源码已入仓 |
-
-### L3 · 工业以太网运动控制
-
-| 定位 | 子系统 | 一句话定位 | 主控 · 平台 | 核心技术 | 源码状态 |
+| 档位 | 子系统 | 一句话定位 | 主控 · 平台 | 核心技术 | 源码状态 |
 |---|---|---|---|---|---|
 | 核心候选 | [EtherCAT 主站（IgH / RK3506）](projects/ethercat-master-igh-rk3506/) | RK3506 Linux 上的 IgH 主站与实时周期控制应用 | RK3506（ARM Linux） | IgH EtherCAT Master · CoE/PDO/DC · PREEMPT_RT / Xenomai · 内核子系统驱动 | 上位应用 / 联机测试工程 / 部署配置已入仓；IgH 协议栈本体未入仓 |
 | 核心候选 | [EtherCAT 伺服从站 FOC](projects/hpm-ethercat-cia402-foc/) | RISC-V 从站 CiA402 状态机 + FOC 电机闭环 | 先楫 HPM5E3Y（RISC-V） | CiA402 从站 · FOC 三环级联 · SMO/HFI 无感 · 参数辨识 · CoE/PDO/DC | 应用层例程与配置已入仓；SDK/SSC 协议栈未入仓 |
 
-> **定位说明**：「核心候选」两块对应运动控制与工业以太网方向，含金量最高，建议择其一做出真机闭环与实测数据作为主攻；「配套」四块作为 MCU 固件、联网、上位机与 HMI 能力的佐证，陈述时简写；规划项不计入已实现能力。
+#### L1 · 现场采集执行域（配套）
 
-### 规划中项目（源码未到位，暂未入仓）
+| 档位 | 子系统 | 一句话定位 | 主控 · 平台 | 核心技术 | 源码状态 |
+|---|---|---|---|---|---|
+| 配套 | [STM32 物联网 OTA 终端](projects/stm32-modbus-mqtt-ota/) | 从 Modbus 到 MQTT/CANOpen，再到双分区 OTA 的工业终端 | STM32F103C8T6（Cortex-M3） | Modbus RTU · MQTT · CANOpen · FreeRTOS · BootLoader 双分区 OTA | 应用层源码已入仓 |
+| 配套 | [RT-Thread 边缘网关](projects/stm32-rtthread-lwip-gateway/) | 本地采集 → 上云 → 远程升级的边缘网关 | STM32F407ZGT6 + RT-Thread | lwIP · FreeModbus · LVGL · ThingsBoard MQTT · HTTP OTA · FAL/EasyFlash | 应用层与板级驱动已入仓 |
 
-> 以下两个工程目前**源码尚未纳入**，仓内不含其实现，不计入已具备的能力；待源码到位后按同一清洗口径归集，并在本表补全技术栈与源码状态。
+#### L2 · 人机交互域（配套）
 
-| 规划工程 | 平台 · 方向 | 预期技术栈 | 状态 |
-|---|---|---|---|
-| 端侧 AI 音视频边缘计算控制器 | RK3588 · 边缘计算 | Linux 驱动 / 设备树、Buildroot 与 Ubuntu 系统定制、端侧 AI 模型部署、音视频边缘计算 | 规划待入 |
-| BMS 电池管理系统 | BQ76930 · 电源管理 | 模拟前端采样、均衡 / 保护策略、BMS 系统开发 | 规划待入 |
+| 档位 | 子系统 | 一句话定位 | 主控 · 平台 | 核心技术 | 源码状态 |
+|---|---|---|---|---|---|
+| 配套 | [Qt 三协议设备监控上位机](projects/qt-modbus-can-mqtt-client/) | Modbus / CAN / MQTT 三协议统一监控上位机 | Qt 5.15（Widgets / C++） | 串口 Modbus 主站 · CAN（candle）· QtMqtt · 后台线程收发 | 上位机源码已入仓 |
+| 配套 | [Qt 嵌入式微桌面](projects/qt-embedded-micro-desktop/) | 嵌入式 Linux 触摸屏桌面外壳 + 应用矩阵 + 软键盘 | i.MX6 嵌入式 Linux + Qt5 | 桌面外壳 · 应用开关管理 · 中英文软键盘输入法 · MQTT + HTTP OTA | 应用层与输入法源码已入仓 |
+
+> **定位说明**：「核心候选」两块对应运动控制与工业以太网方向，含金量最高，建议择其一做出真机闭环与实测数据作为主攻；「配套」四块作为 MCU 固件、联网、上位机与 HMI 能力的佐证，陈述时简写。
+
+### 二期 · 规划待入工程（源码未到位，暂未入仓）
+
+> 以下两个工程目前**源码尚未纳入**，仓内不含其实现，不计入已具备的能力；待源码到位后按同一清洗口径归集，并在本表补全技术栈与源码状态。目录下先以占位 README 记录场景职责、预期技术栈与对接接口。
+
+| 规划工程 | 所属域 · 方向 | 预期技术栈 | 与一期平台的对接 | 状态 |
+|---|---|---|---|---|
+| [端侧 AI 音视频边缘控制器](projects/rk3588-edge-ai-controller/) | ⑤ 边缘智能域 · RK3588 边缘计算 | Linux 驱动 / 设备树、Buildroot 与 Ubuntu 系统定制、端侧 AI 模型部署、音视频边缘计算 | 经以太网 / CAN 接收现场状态与视觉数据，推理结果下发管控层或经网络上云；与 RK3506 主站算力分工：主站管实时调度，RK3588 管非实时推理决策 | 规划待入 |
+| [BMS 电池管理系统](projects/bms-bq76930/) | ① 电源管理域 · BQ76930 电源管理 | 模拟前端采样、均衡 / 保护策略、SOC 估算、BMS 状态上报 | 经 CAN / UART / RS485 把电芯状态上报网关或主控，纳入统一监控；保护动作与运动控制域预留降功率 / 停机联动接口 | 规划待入 |
 
 ## 端到端链路
 
-- **采集上云闭环**（L1 ↔ 云平台 / L2）：L1 终端 / 网关采集传感器与总线数据 → Modbus / CAN 现场总线或 MQTT 上报云平台 → L2 上位机三协议统一监控 → 下行命令经总线 / 网络解析执行。
-- **运动控制闭环**（L3 主站 ⇄ 从站）：主站 IgH 周期下发位置 / 速度指令 → 从站 CiA402 状态机切换 → FOC 电流 / 速度 / 位置三环级联 → 编码器反馈回传，DC 分布式时钟同步多轴协同。
+- **采集上云闭环**（② ↔ 云平台 / ④）：L1 终端 / 网关采集传感器与总线数据 → Modbus / CAN 现场总线或 MQTT 上报云平台 → L2 上位机 / 微桌面统一监控 → 下行命令经总线 / 网络解析执行。
+- **运动控制闭环**（③ 主站 ⇄ 从站）：主站 IgH 周期下发位置 / 速度指令 → 从站 CiA402 状态机切换 → FOC 电流 / 速度 / 位置三环级联 → 编码器反馈回传，DC 分布式时钟同步多轴协同。
+- **二期扩展链路（规划）**：⑤ 边缘智能域接入视觉 / 状态数据并输出推理结果；① 电源管理域上报电池状态并提供保护联动；二者均经现有通信族并入一期闭环。
 
 ## 跨子系统交互矩阵
 
-已入仓的六个子系统并非孤立 demo，按现场总线、网络上云、运动控制三类通道两两对接。下图给出对接关系与通道类型：
+已入仓的一期子系统并非孤立 demo，按现场总线、网络上云、运动控制三类通道两两对接。下图给出对接关系与通道类型：
 
 ![跨子系统交互拓扑](assets/interaction-topology.png)
 
@@ -92,32 +109,33 @@ edge-computing  on-device-ai  buildroot  rk3588  bms  battery-management
 
 | 对接双方 | 协议 · 介质 | 上行 / 下行数据 | 仓内状态 |
 |---|---|---|---|
-| L3 主站 ⇄ L3 从站 | EtherCAT CoE / PDO / SDO · 双网口 · DC 分布式时钟 | 主站 → 从站：控制字、目标位置 / 速度（CSP / CSV）；从站 → 主站：状态字、实际位置 / 速度 | 两端应用层源码入仓；IgH 协议栈、SSC 协议栈本体未入仓；本机未联机实测 |
-| L2 上位机 ⇄ L1 OTA 终端 | Modbus RTU · RS485 串口 · 115200 无校验 · 从站地址 1 | 上位机轮询保持寄存器、按钮控制 LED / 蜂鸣器 / 继电器；终端回组装应答帧 | 两端源码入仓；未联机实测 |
-| L2 上位机 ⇄ L1 OTA 终端 | CANOpen · CAN（candle 兼容适配器）· 对象字典 / SDO | 上位机下行 CAN 控制帧；终端 SDO 上传 / 下载应答 | 两端源码入仓；未联机实测 |
+| ③ 主站 ⇄ ③ 从站 | EtherCAT CoE / PDO / SDO · 双网口 · DC 分布式时钟 | 主站 → 从站：控制字、目标位置 / 速度（CSP / CSV）；从站 → 主站：状态字、实际位置 / 速度 | 两端应用层源码入仓；IgH 协议栈、SSC 协议栈本体未入仓；本机未联机实测 |
+| ④ 上位机 ⇄ ② OTA 终端 | Modbus RTU · RS485 串口 · 115200 无校验 · 从站地址 1 | 上位机轮询保持寄存器、按钮控制 LED / 蜂鸣器 / 继电器；终端回组装应答帧 | 两端源码入仓；未联机实测 |
+| ④ 上位机 ⇄ ② OTA 终端 | CANOpen · CAN（candle 兼容适配器）· 对象字典 / SDO | 上位机下行 CAN 控制帧；终端 SDO 上传 / 下载应答 | 两端源码入仓；未联机实测 |
 
 ### 二、经 MQTT broker / 云平台中转（非直连，按主题互通）
 
 | 对接双方 | 通道 | 主题 / 数据 | 仓内状态 |
 |---|---|---|---|
-| L1 终端 ⇄ L2 上位机 / 微桌面 | MQTT over WiFi / 4G · 经 broker 中转 | 终端上行 `STM32V9/UPLoad/<CPUID>`；下行订阅 `STM32V9/DownLoad/<CPUID>` | 终端与上位机 / 微桌面 MQTT 客户端源码入仓；broker 未入仓；未联调 |
-| L1 网关 ⇄ L2 微桌面 / 上位机 | MQTT（paho）· ThingsBoard | telemetry 遥测、attributes 共享属性、RPC request / response | 网关与微桌面 ThingsBoard 客户端源码入仓；未联调 |
-| L1 网关 → 现场从站 | RS485 · FreeModbus 主机轮询 | 主机周期轮询总线从站保持寄存器 | 网关主机源码入仓；被轮询从站可对应终端 Modbus 从站角色 |
+| ② 终端 ⇄ ④ 上位机 / 微桌面 | MQTT over WiFi / 4G · 经 broker 中转 | 终端上行 `STM32V9/UPLoad/<CPUID>`；下行订阅 `STM32V9/DownLoad/<CPUID>` | 终端与上位机 / 微桌面 MQTT 客户端源码入仓；broker 未入仓；未联调 |
+| ② 网关 ⇄ ④ 微桌面 / 上位机 | MQTT（paho）· ThingsBoard | telemetry 遥测、attributes 共享属性、RPC request / response | 网关与微桌面 ThingsBoard 客户端源码入仓；未联调 |
+| ② 网关 → 现场从站 | RS485 · FreeModbus 主机轮询 | 主机周期轮询总线从站保持寄存器 | 网关主机源码入仓；被轮询从站可对应终端 Modbus 从站角色 |
 
 ### 三、OTA 固件分发（同一升级模式跨三端落地）
 
 | 端 | 升级链路 | 仓内实现 |
 |---|---|---|
-| L1 OTA 终端 | 服务器 / broker 下发 → BootLoader 双分区（APP1 / APP2）拷贝与跳转 | `08-boot-ota`：Boot + APP1 + APP2 三固件双区切换 |
-| L1 边缘网关 | 云平台取 attributes → HTTP 分块下载 → CRC32 校验 → 写入 download 分区 | `08-rtthread-ota-http` |
-| L2 嵌入式微桌面 | MQTT attributes 取固件 URL → HTTP 下载 → CRC32 校验 → 进度 / 结果回调上报 | `Mqtt/http_ota` |
+| ② OTA 终端 | 服务器 / broker 下发 → BootLoader 双分区（APP1 / APP2）拷贝与跳转 | `08-boot-ota`：Boot + APP1 + APP2 三固件双区切换 |
+| ② 边缘网关 | 云平台取 attributes → HTTP 分块下载 → CRC32 校验 → 写入 download 分区 | `08-rtthread-ota-http` |
+| ④ 嵌入式微桌面 | MQTT attributes 取固件 URL → HTTP 下载 → CRC32 校验 → 进度 / 结果回调上报 | `Mqtt/http_ota` |
 
 ### 四、预留接口（仓内未互联联调）
 
-- **L3 主站现场总线扩展**：RK3506 板载 CAN-FD / UART / RS485 为现场总线预留接口；仓内主站应用聚焦 EtherCAT 运动控制，未实现与 L1 / L2 总线的互联。
-- **L2 两端关系**：上位机（PC Qt）与微桌面（i.MX6 Qt）同为 MQTT 客户端，经同一 broker 互通；仓内未提供点对点直连通道。
+- **③ 主站现场总线扩展**：RK3506 板载 CAN-FD / UART / RS485 为现场总线预留接口；仓内主站应用聚焦 EtherCAT 运动控制，未实现与 ② / ④ 总线的互联。
+- **④ 两端关系**：上位机（PC Qt）与微桌面（i.MX6 Qt）同为 MQTT 客户端，经同一 broker 互通；仓内未提供点对点直连通道。
+- **二期规划域对接（未实现）**：⑤ RK3588 边缘智能域、① BMS 电源管理域与一期各域的桥接链路为规划预留，源码到位前不在仓内联调。
 
-> **对接口径说明**：以上配对均为工程按协议规范预留的接口。除 L3 主从经 TwinCAT / IgH 做过联机验证外，其余跨项目组合未在本环境联机跑通；本仓不标注未实测的连通性、时延或吞吐数据，跨端联调需在对应板卡、broker 与工具链环境下另行验证。
+> **对接口径说明**：以上配对均为工程按协议规范预留的接口。除 ③ 主从经 TwinCAT / IgH 做过联机验证外，其余跨项目组合未在本环境联机跑通；本仓不标注未实测的连通性、时延或吞吐数据，跨端联调需在对应板卡、broker 与工具链环境下另行验证。
 
 > 各链路的接口参数、集成前置条件与分阶段联调步骤，见 [`docs/系统集成与联调路线图.md`](docs/系统集成与联调路线图.md)。
 
@@ -128,11 +146,11 @@ edge-computing  on-device-ai  buildroot  rk3588  bms  battery-management
 | 基础模块 | 支撑层级 / 子系统 |
 |---|---|
 | C 语言、数据结构 | 全层编程基础 |
-| C++ | L2 Qt 上位机 / 嵌入式微桌面 |
-| 电路设计 / PCB | L3 主控板 / 子板与辅助调试板硬件设计；L1 终端 / 网关板沿用既有原理图与外设，不含本人 PCB 工程 |
-| STM32F103 HAL、STM32F407 HAL | L1 终端 / 网关固件开发 |
-| Qt 图形界面开发 | L2 交互层 |
-| Linux 系统、Linux 应用开发、Linux 驱动开发 | L2 嵌入式 Linux、L3 主站 |
+| C++ | ④ 人机交互域 Qt 上位机 / 嵌入式微桌面 |
+| 电路设计 / PCB | ③ 主控板 / 子板与辅助调试板硬件设计；② 终端 / 网关板沿用既有原理图与外设，不含本人 PCB 工程 |
+| STM32F103 HAL、STM32F407 HAL | ② 终端 / 网关固件开发 |
+| Qt 图形界面开发 | ④ 交互层 |
+| Linux 系统、Linux 应用开发、Linux 驱动开发 | ④ 嵌入式 Linux、③ 主站；⑤ 边缘智能域（规划） |
 
 > 本仓收录已落地的端到端实战子系统（另列两个规划待入工程），单点练习例程不在本仓重复归集；上表用于说明各实战模块背后对应的底层能力脉络。
 
@@ -140,16 +158,18 @@ edge-computing  on-device-ai  buildroot  rk3588  bms  battery-management
 
 | 岗位方向 | 对应子系统 | 可展示的核心能力 |
 |---|---|---|
-| MCU 固件开发 | OTA 终端、RT-Thread 网关 | 外设驱动、中断/DMA、协议栈接入、FreeRTOS/RT-Thread 多任务、双分区 OTA |
-| 嵌入式联网 / 物联网网关 | RT-Thread 网关、OTA 终端 | lwIP、MQTT/HTTP 上云、ThingsBoard 遥测/RPC、Modbus/CAN 现场总线 |
-| Qt 上位机 / 嵌入式 HMI | Qt 上位机、Qt 微桌面 | Qt Widgets 多协议交互、后台线程与信号槽、嵌入式桌面外壳、输入法插件 |
-| 嵌入式 Linux / 驱动开发 | EtherCAT 主站、Qt 微桌面 | 系统移植、内核子系统驱动、设备树、字符设备、实时内核 |
-| 运动控制 / 电机驱动 | 从站 FOC、EtherCAT 主站 | FOC 三环级联、有感/无感算法、参数辨识、CiA402、EtherCAT 主从站与 DC 同步 |
+| 运动控制 / 电机驱动 | ③ 从站 FOC、③ EtherCAT 主站 | FOC 三环级联、有感/无感算法、参数辨识、CiA402、EtherCAT 主从站与 DC 同步 |
+| 嵌入式 Linux / 驱动开发 | ③ EtherCAT 主站、④ Qt 微桌面 | 系统移植、内核子系统驱动、设备树、字符设备、实时内核 |
+| MCU 固件开发 | ② OTA 终端、② RT-Thread 网关 | 外设驱动、中断/DMA、协议栈接入、FreeRTOS/RT-Thread 多任务、双分区 OTA |
+| 嵌入式联网 / 物联网网关 | ② RT-Thread 网关、② OTA 终端 | lwIP、MQTT/HTTP 上云、ThingsBoard 遥测/RPC、Modbus/CAN 现场总线 |
+| Qt 上位机 / 嵌入式 HMI | ④ Qt 上位机、④ Qt 微桌面 | Qt Widgets 多协议交互、后台线程与信号槽、嵌入式桌面外壳、输入法插件 |
+| 边缘智能 / 端侧 AI（规划方向） | ⑤ RK3588 边缘控制器（规划待入） | Linux 驱动与系统定制、端侧模型部署、音视频边缘计算（源码到位后展开） |
+| 电池管理（规划方向） | ① BMS（规划待入） | AFE 采样、均衡与保护策略、SOC 估算（源码到位后展开） |
 
 ## 评审阅读路径
 
-1. **1 分钟概览**：本页「产品总览」与「端到端链路」，先建立分层与全链路认知；
-2. **分层导航**：按 L1 → L2 → L3 进入对应子系统 README，看硬件平台、模块划分与关键流程；
+1. **1 分钟概览**：本页「产品总览」与「端到端链路」，先建立分域与全链路认知；
+2. **分层导航**：按 ③ → ② → ④ 进入对应子系统 README，看硬件平台、模块划分与关键流程；
 3. **关键链路**：重点读各项目「关键流程」与「难点与亮点」，理解主数据流与工程化取舍；
 4. **复核源码**：按「目录结构」到 `src/` 核对模块实现；面试应答要点见 `docs/面试准备指南.md`。
 5. **系统集成**：跨模块对接关系、接口参数与联调路径见 `docs/系统集成与联调路线图.md`。
@@ -163,7 +183,7 @@ edge-computing  on-device-ai  buildroot  rk3588  bms  battery-management
 - **RISC-V MCU**：先楫 HPM5E3Y，DSP/SIMD 指令，片上 ESC 与 PHY。
 
 ### 硬件设计
-- **主控板 / 子板（随 L3 运动控制项目）**：RK3506 底板、MIPI LCD 子板、HPM5E3Y 从站主控板的原理图与 PCB Layout 由本人完成（EasyEDA 工程，未入仓）；板上核心模组、电机与编码器为采购成品部件。
+- **主控板 / 子板（随 ③ 运动控制项目）**：RK3506 底板、MIPI LCD 子板、HPM5E3Y 从站主控板的原理图与 PCB Layout 由本人完成（EasyEDA 工程，未入仓）；板上核心模组、电机与编码器为采购成品部件。
 - **辅助调试 / 电源板**：USBToTTL 串口板、CANable CAN 适配器（Altium，含原理图、PCB、封装库、BOM 与贴片坐标）；LogicV2 逻辑分析仪、PowerX 电源板（EasyEDA）。EDA 工程属硬件源文件，未纳入 Git 仓。
 
 ### 通信与总线
@@ -184,6 +204,10 @@ edge-computing  on-device-ai  buildroot  rk3588  bms  battery-management
 - BootLoader 双分区 OTA：Flash 分区拷贝、栈顶合法性校验、跳转启动。
 - HTTP 分块下载固件、CRC32 整包校验；FAL 分区 + EasyFlash 参数持久化。
 
+### 边缘智能与电源管理（二期规划）
+- **边缘智能（RK3588，规划待入）**：端侧模型部署、视觉 / 音视频采集与推理、状态识别与预测性维护；当前仓内无对应源码。
+- **电池管理（BQ76930，规划待入）**：电芯采样、均衡、保护策略与 SOC 估算；当前仓内无对应源码。
+
 ## 依赖与版本汇总
 
 | 类别 | 组件 | 版本 / 说明 | 获取 |
@@ -199,6 +223,8 @@ edge-computing  on-device-ai  buildroot  rk3588  bms  battery-management
 | 上位机 | Qt 5.15 | Widgets / SerialPort / Network / MQTT | Qt 官方 |
 | Linux 主站 | IgH EtherCAT Master | 主站协议栈本体（未入仓） | IgH 官方源码 |
 | 从站 | HPM SDK + MCL 电机库 + SSC Tool | SDK、电机库与从站协议栈生成代码（未入仓） | 先楫官方 SDK / Beckhoff SSC |
+| 边缘智能（规划） | RK3588 SDK / 端侧推理框架 | 二期规划，源码到位后补版本与获取方式 | Rockchip 官方 / 对应框架官方 |
+| 电源管理（规划） | BQ76930 AFE 驱动 | 二期规划，源码到位后补版本与获取方式 | TI 官方 |
 
 ## 快速开始
 
@@ -228,9 +254,9 @@ edge-computing  on-device-ai  buildroot  rk3588  bms  battery-management
     ├── qt-modbus-can-mqtt-client/    # L2 · Qt 三协议设备监控上位机
     ├── qt-embedded-micro-desktop/   # L2 · Qt 嵌入式微桌面
     ├── ethercat-master-igh-rk3506/   # L3 · EtherCAT 主站（IgH / RK3506）
-    └── hpm-ethercat-cia402-foc/     # L3 · EtherCAT 伺服从站 FOC
-    # 规划待入：rk3588-edge-ai-controller（端侧 AI 音视频边缘控制器）、
-    #           bms-bq76930（电池管理系统），源码到位后按同一口径归集
+    ├── hpm-ethercat-cia402-foc/      # L3 · EtherCAT 伺服从站 FOC
+    ├── rk3588-edge-ai-controller/    # ⑤ 边缘智能域 · RK3588 端侧 AI 控制器（规划待入）
+    └── bms-bq76930/                  # ① 电源管理域 · BQ76930 BMS（规划待入）
 ```
 
 ## 复现与依赖说明
@@ -245,3 +271,4 @@ edge-computing  on-device-ai  buildroot  rk3588  bms  battery-management
 - 客观陈述实现与参数，未实际验证的性能指标不予标注；文档与源码一一对应。
 - 中文为主，代码标识符、协议名、芯片名保留原文；源码文件名沿用工程原名以保持可追溯。
 - 大体积二进制固件、系统镜像、安装包与编译产物不入仓。
+- 二期规划工程只记录场景职责、预期技术栈与对接接口，不写未实现的功能与未实测的指标。
