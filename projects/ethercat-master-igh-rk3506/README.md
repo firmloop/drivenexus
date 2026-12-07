@@ -50,7 +50,7 @@
 | SoC / 核心板 | RK3506-260707；SOM3506 / SOM3506-128P | 瑞芯微 / 核心板模组 | 主控与核心板 |
 | 以太网 PHY | YT8512C | 裕太微 Motorcomm | 百兆 RMII 以太网 PHY ×2 |
 | 网口变压器 | G2406S | — | RJ45 网络变压器 |
-| 4G 模组 | ML307R-DC | 中移物联 Chinamobile | Cat.1 蜂窝模组 |
+| 4G 模组 | ML307R-DL | 中移物联 Chinamobile | Cat.1 蜂窝模组 |
 | CAN 收发器 | SIT1051AT/3 | 芯力特 SIT | CAN 总线收发 |
 | RS232 收发器 | BL13232ETS | 上海贝岭 BL，TSSOP-16 | RS232 电平转换 |
 | RS485 收发器 | SP3485EN-L/TR；HD588E | —，SOP-8 | RS485 / 422 收发 ×2 |
