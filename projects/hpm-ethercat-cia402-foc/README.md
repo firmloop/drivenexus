@@ -28,9 +28,9 @@
 | 类别 | 器件 |
 |---|---|
 | 主控 | 先楫 HPM5E3YIVK1（HPM5E3Y，RISC-V） |
-| 电源 | LMR16030（输入→12V）、TPS563201×2（12V→5V、5V→3.3V/1.2V）、TPS7A2033 模拟电源、OPA333 1.65V 电压跟随器 |
-| 通信 | 双百兆 PHY + HR91200C 网络变压器、SIT1042A CANFD 收发器、SP3485EN RS485 收发器、CH340E USB 转串口 |
-| 功率驱动 | PD6288T 三相半桥栅极驱动、DON50N06 MOSFET×6（三相上下桥）、RS624 电流采样运放、3 mΩ 采样电阻 |
+| 电源 | LMR16030（输入→12V）、TPS563201×3（12V→5V、5V→3.3V_SYS、5V→1.2V 内核）、TPS7A2033 模拟电源、OPA333 1.65V 电压跟随器 |
+| 通信 | 双百兆 PHY + HR915200C 双口 RJ45 集成网络变压器、SIT1042AQT/3 CANFD 收发器、SP3485EN-L/TR RS485 收发器、CH340E USB 转串口 |
+| 功率驱动 | FD6288T 三相半桥栅极驱动、DON50N06 MOSFET×6（三相上下桥）、RS624XQ 四运算电流采样运放、5 mΩ 采样电阻 |
 | 反馈 | ABZ/霍尔编码器座、I²C 磁编码器座、SPI 编码器座、多摩川 RS485 编码器座、AS5600 I²C 磁编码器、NTC 温度采样 |
 | 人机 / 调试 | Type-C USB（下载/串口）、JTAG 仿真口、按键×4、状态指示灯×2 |
 
@@ -38,18 +38,18 @@
 
 | 功能 | 引脚 / 信号 | 说明 |
 |---|---|---|
-| EtherCAT PHY0 | PA16/PA17（RX N/P）、PA18/PA19（TX N/P） | 第一路从站链路 |
-| EtherCAT PHY1 | PA20/PA21（RX N/P）、PA22/PA23（TX N/P） | 第二路从站链路 |
-| CANFD | PB8（CAN2_RX）、PB9（CAN2_TX） | SIT1042A 收发器 |
-| I²C 编码器 | PF12（SDA）、PF13（SCL） | AS5600 磁编码器等 |
-| SPI 编码器 | PC10（SCK）、PC11（MISO）、PC12（MOSI）、PC13（CS0） | 正交/磁编接口 |
-| 多摩川（RS485） | PC8（UART2_TXD）、PC9（UART2_RXD） | SP3485EN 收发器 |
-| 调试串口 | PA0（UART0_TXD）、PA1（UART0_RXD） | CH340E 转 USB |
-| JTAG | PB27（TDO）、PB28（TCK）、PB29（TMS）、PB30（TDI） | 在线仿真调试 |
-| 电机 PWM | HIN1/2/3、LIN1/2/3（PD0–PD3） | 三相半桥互补驱动 |
-| 电流采样 | IA / IB / IC（PF19/PF20/PF21） | 三相相电流差分采样 |
-| 电压 / 温度 | VS1/VS2/VS3、VBUS、VC；NTC（PF17） | 三相电压、母线、中性点与温度 |
-| 霍尔 / ABZ | QEI_A / QEI_B / QEI_Z | 正交编码器 / 霍尔反馈 |
+| EtherCAT PHY0 | PA20/PA21（RX N/P）、PA22/PA23（TX N/P） | 第一路从站链路 |
+| EtherCAT PHY1 | PA16/PA17（RX N/P）、PA18/PA19（TX N/P） | 第二路从站链路 |
+| CANFD | PF08（MCAN2_TXD）、PF09（MCAN2_RXD） | SIT1042AQT/3 收发器 |
+| I²C 编码器 | PF12（I2C1_SDA）、PF13（I2C1_SCL） | AS5600 磁编码器等 |
+| SPI 编码器 | PC10（SPI1_SCLK）、PC11（SPI1_CS0）、PC12（SPI1_MISO）、PC13（SPI1_MOSI） | 正交/磁编接口 |
+| 多摩川（RS485） | PC08（UART2_TXD）、PC09（UART2_RXD） | SP3485EN-L/TR 收发器 |
+| 调试串口 | PA00（UART0_TXD）、PA01（UART0_RXD） | CH340E 转 USB |
+| JTAG | PA04（TDO）、PA05（TDI）、PA06（TCK）、PA07（TMS） | 在线仿真调试 |
+| 电机 PWM | PD00/HIN1、PD01/LIN1、PD02/HIN2、PD03/LIN2、PD04/HIN3、PD05/LIN3 | 三相半桥互补驱动 |
+| 电流采样 | IA=PF20、IB=PF22、IC=PF19 | 三相相电流差分采样 |
+| 电压 / 温度 | VA=PF14、VB=PF21、VC=PF18（三相相电压）；VBUS=PF23（母线）、COM=PF24（中性点）；NTC=PF16 | 三相相电压、母线、中性点与温度采样 |
+| 霍尔 / ABZ | PF07（QEI_A）、PF06（QEI_B）、PF05（QEI_Z） | 正交编码器 / 霍尔反馈 |
 
 ## 技术栈
 
@@ -136,14 +136,15 @@
 | 接口 / 链路 | 用途 | 对应模块 / 位置 |
 |---|---|---|
 | EtherCAT PHY0 / PHY1（PA16–PA23） | 主站总线级联上行 / 下行链路 | SSC 协议栈 + ESC 板级移植层 `port/hpm_ecat_hw.c`、`hpm_ecat_phy.c`（未入仓） |
-| CANFD（PB8 / PB9，SIT1042A） | 板级 CAN 扩展与调试通信 | 板级外设层 |
-| RS485（PC8 / PC9，SP3485EN） | 多摩川编码器串口 | 板级外设层 |
+| CANFD（PF08 / PF09，SIT1042AQT/3） | 板级 CAN 扩展与调试通信 | 板级外设层 |
+| RS485（PC08 / PC09，SP3485EN-L/TR） | 多摩川编码器串口 | 板级外设层 |
 | I²C 编码器（PF12 / PF13） | AS5600 磁编码器读取 | 外设例程 `03-as5600-i2c` |
 | SPI 编码器（PC10–PC13） | 正交 / 磁编接口 | 板级外设层 |
-| 调试串口（PA0 / PA1，CH340E） | 启动日志与运行打印 | `ecat_cia402.c` 主程序 |
-| JTAG（PB27–PB30） | 在线仿真调试 | 板级调试口 |
-| 电机功率级（PD0–PD3 栅极驱动 + DON50N06 三相桥） | 三相互补 PWM 输出 | `motor/bldc_foc.c` FOC 输出级 |
-| 相电流采样（PF19/PF20/PF21，IA/IB/IC） | 三相相电流差分采样进 ADC | FOC 电流环反馈 |
+| 调试串口（PA00 / PA01，CH340E） | 启动日志与运行打印 | `ecat_cia402.c` 主程序 |
+| JTAG（PA04–PA07） | 在线仿真调试 | 板级调试口 |
+| 电机功率级（PD00–PD05 栅极驱动 + DON50N06 三相桥） | 三相互补 PWM 输出 | `motor/bldc_foc.c` FOC 输出级 |
+| 相电流采样（IA=PF20、IB=PF22、IC=PF19） | 三相相电流差分采样进 ADC | FOC 电流环反馈 |
+| 相电压/母线/温度（VA=PF14、VB=PF21、VC=PF18、VBUS=PF23、COM=PF24、NTC=PF16） | 相电压、母线、中性点与温度采样进 ADC | FOC 母线保护与温升监测 |
 | 位置 / 速度反馈（QEI_A/B/Z、霍尔） | 编码器 / 霍尔位置速度反馈 | FOC 速度环 / 位置环反馈 |
 
 ## 目录结构
