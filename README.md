@@ -1,6 +1,6 @@
-# DriveNexus · 智能装备与移动机器人电控平台
+# DriveNexus DCP · 分布式电控平台
 
-> **DriveNexus** — Embedded Control Platform for Smart Equipment & Robots ｜ 面向智能装备与移动机器人的成套电控参考平台：现场采集执行、总线网络互联、人机监控、实时运动控制，并向边缘智能决策与电池电源管理扩展。
+> **DriveNexus DCP** — Distributed Electronic Control Platform for Mobile Robotic & Automated Equipment ｜ 面向移动作业机器人与自动化专机的成套分布式电控参考平台：现场采集执行、总线网络互联、人机监控、实时运动控制，并向边缘智能决策与电池电源管理扩展。
 
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![C](https://img.shields.io/badge/C-STM32%20%2F%20RISC--V-orange.svg)
@@ -11,7 +11,7 @@
 ![Edge AI](https://img.shields.io/badge/Edge-AI%20%2F%20On--Device--AI-yellow.svg)
 ![BMS](https://img.shields.io/badge/BMS-BQ76930%20%2FBattery--Management-lightgreen.svg)
 
-DriveNexus 面向一台电池供电的移动作业机器人 / 自动化专机这类整机，提供成套分布式电控参考平台：现场终端与边缘网关负责采集、总线接入与上云升级；上位机与嵌入式 HMI 提供统一监控与人机交互；EtherCAT 主站与 FOC 伺服从站构成实时运动控制层；平台后续向 RK3588 端侧边缘智能、BQ76930 电池管理两个方向扩展。各模块在不同硬件平台上独立构建，经 Modbus / CAN / MQTT / EtherCAT 协同，形成 **现场执行 → 采集联网 → 人机交互 → 实时控制 → 智能决策 → 供电管理** 的完整电控体系。
+DriveNexus DCP 面向一台电池供电的移动作业机器人 / 自动化专机这类整机，提供成套分布式电控参考平台：现场终端与边缘网关负责采集、总线接入与上云升级；上位机与嵌入式 HMI 提供统一监控与人机交互；EtherCAT 主站与 FOC 伺服从站构成实时运动控制层；平台后续向 RK3588 端侧边缘智能、BQ76930 电池管理两个方向扩展。各模块在不同硬件平台上独立构建，经 Modbus / CAN / MQTT / EtherCAT 协同，形成 **现场执行 → 采集联网 → 人机交互 → 实时控制 → 智能决策 → 供电管理** 的完整电控体系。
 
 > 本仓为产品级**参考实现**（参考设计与工程示例），非量产商品固件；仓库仅纳入应用层源码、工程定义与自有配置。HAL / 标准库、RT-Thread 内核、lwIP、FreeModbus、LVGL、QtMqtt、HPM SDK、SSC 协议栈、IgH 协议栈本体等第三方依赖未复制进仓，各模块 README 的「依赖与获取」一节注明了名称、用途与官方获取方式。
 
@@ -69,7 +69,7 @@ edge-computing  on-device-ai  buildroot  rk3588  bms  battery-management
 
 ## 产品总览
 
-![DriveNexus 产品分层架构总览](assets/architecture-overview.png)
+![DriveNexus DCP 产品分层架构总览](assets/architecture-overview.png)
 
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
