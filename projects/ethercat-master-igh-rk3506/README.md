@@ -127,7 +127,7 @@
 | `ec_master_test_RK3568_MADHT1505BA1.c` | 主站联机对照测试工程（含命令行参数解析、实时统计） |
 | `ec_master_test_RK3568_MADHT1505BA1_ras.c` | 上述工程的 ras 对照变体 |
 | `Rockchip_MADHT1505BA1.c/.h` | 基础版伺服适配（配合测试工程，与 `motor_demo` 内增强版分属不同工程） |
-| `build.sh` | 交叉编译脚本，链接 IgH `ethercat` 库与线程库（脚本内编译器路径残留 aarch64 调用，见「构建与部署」注记） |
+| `build.sh` | 交叉编译脚本，链接 IgH `ethercat` 库与线程库（编译器前缀已对齐 armhf，SDK prebuilts 路径见「构建与部署」注记） |
 
 ### `deploy/` — 主站部署配置
 
@@ -230,7 +230,7 @@ src/
 1. 准备 RK3506 SDK 与 IgH 主站用户态库，设置 `IGH_ETHERCAT_PREFIX` 指向 IgH 安装目录；
 2. `motor_demo` 经 CMake 构建 UI、`servo_backend`、状态转储工具与实时守护；`igh_demo` 可直接用 `build.sh` 调用交叉 gcc 编译联机测试程序。
 
-   > 注：归档 `igh_demo/build.sh` 内编译器路径仍写为 `aarch64-none-linux-gnu-gcc`（沿用自 RK3568 对照工程）；RK3506 为 ARMv7-A 32 位平台，实际编译需替换为 SDK 内的 `arm-none-linux-gnueabihf-gcc`。
+   > 注：`igh_demo/build.sh` 编译器前缀已对齐为 SDK 内 `arm-none-linux-gnueabihf-gcc`（armhf，ARMv7-A 32 位）；脚本内 SDK prebuilts 目录路径需上机按实际 RK3506 SDK 填写，仓内无该工具链、未编译验证。
 3. 将可执行程序与配置部署到目标根文件系统，加载 `ec_master.ko` 与 `ec_stmmac` / `ec_generic` 设备模块后启动后端与界面。
 
 **运行样例**
@@ -293,14 +293,14 @@ src/
 
 > 记录真实遇到或归档核查出的问题，按"现象 → 定位 → 现状 / 处理"归档；未解决项不写成已修复。
 
-- **联机测试工程编译器路径残留（待修）**
-  - 现象：`igh_demo/build.sh` 工具链路径与编译器仍写 `aarch64-none-linux-gnu-gcc`（沿用自 RK3568 对照工程）。
-  - 定位：RK3506 为 ARMv7-A 32 位 armhf 平台，应使用 SDK 内 `arm-none-linux-gnueabihf-gcc`；脚本第 1、3、5、7、9 行需同步替换。
-  - 现状：归档保留原样，未在本仓编译验证；上机构建前需先改工具链路径。
-- **调试环境变量名拼写（待修）**
-  - 现象：`Rockchip_MADHT1505BA1.c` 读取的调试开关环境变量写作 `RKOCKCHIP_MADHT1505BA1_DEBUG`。
+- **联机测试工程工具链前缀（已对齐命名，待上机构建）**
+  - 现象：`igh_demo/build.sh` 原工具链路径与编译器写 `aarch64-none-linux-gnu-gcc`（沿用自 RK3568 对照工程）。
+  - 定位：RK3506 为 ARMv7-A 32 位 armhf 平台，应使用 SDK 内 `arm-none-linux-gnueabihf-gcc`。
+  - 现状：脚本编译器前缀已替换为 `arm-none-linux-gnueabihf-`，PATH 注释改为指向 SDK 的 arm 工具链目录；SDK prebuilts 具体目录名仍需上机按实际 RK3506 SDK 路径填写。仓内无该工具链，未编译验证。
+- **调试环境变量名拼写（已修正）**
+  - 现象：`Rockchip_MADHT1505BA1.c` 读取的调试开关环境变量原写作 `RKOCKCHIP_MADHT1505BA1_DEBUG`。
   - 定位：应为 `ROCKCHIP_...`；`motor_demo` 与 `igh_demo` 两份同名文件均存在该拼写。
-  - 现状：仅调试开关用途，不影响主链路；待统一修正拼写。
+  - 现状：两份文件中的 `getenv` 与提示串已统一改为 `ROCKCHIP_MADHT1505BA1_DEBUG`；仅调试开关用途，不影响主链路。
 
 ## 实测证据与待补素材
 

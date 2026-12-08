@@ -196,9 +196,9 @@ int MADHT1505BA1_master_init(int bind_core) {
 	char* tmp = NULL;
 	printf("rockchip MADHT1505BA1 Motor drive program\n");
 
-	tmp = getenv("RKOCKCHIP_MADHT1505BA1_DEBUG");
+	tmp = getenv("ROCKCHIP_MADHT1505BA1_DEBUG");
     if (tmp == NULL) {
-        printf("env RKOCKCHIP_MADHT1505BA1_DEBUG not set\n");
+        printf("env ROCKCHIP_MADHT1505BA1_DEBUG not set\n");
         debug_mode = 0;
     }else if (!strcmp("1", tmp)) {
 		debug_mode = 1;
