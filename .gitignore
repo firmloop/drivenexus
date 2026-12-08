@@ -32,6 +32,8 @@ Release/
 moc_*.cpp
 moc_predefs.h
 qrc_*.cpp
+ui_*.h
+desktop/
 *.autosave
 
 # ---- 第三方依赖（不纳入本仓库，见各项目 README「依赖与获取」） ----
