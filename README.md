@@ -191,7 +191,7 @@ minicpm  maixcam  pineacam  multimodal-agent  vision-language
 
 - **③ 主站现场总线扩展**：RK3506 板载 CAN-FD / UART / RS485 为现场总线预留接口；仓内主站应用聚焦 EtherCAT 运动控制，未实现与 ② / ④ 总线的互联。
 - **④ 两端关系**：上位机（PC Qt）与微桌面（i.MX6 Qt）同为 MQTT 客户端，经同一 broker 互通；仓内未提供点对点直连通道。
-- **二期规划域对接（未实现）**：⑤ 边缘智能域（松果 CAM 多模态终端、RK3588 备选算力节点）、① BMS 电源管理域与一期各域的桥接链路为规划预留，源码到位前不在仓内联调。
+- **二期规划域对接（未实现）**：⑤ 边缘智能域（松果 CAM 多模态终端、RK3588 备选算力节点）、① BMS 电源管理域与一期各域的桥接链路为规划预留，源码到位前不在仓内联调。松果 CAM 预期经自研 MQTT 主题族 `PINECAM/UPLoad/<deviceId>`、`PINECAM/DownLoad/<deviceId>` 或 ThingsBoard telemetry / RPC 与 L2 互通；与 L3 主从站不直连 EtherCAT 总线，运动状态仅经 L1 / L2 桥接后只读展示。
 
 > **对接口径说明**：以上配对均为工程按协议规范预留的接口。除 ③ 主从经 TwinCAT / IgH 做过联机验证外，其余跨项目组合未在本环境联机跑通；本仓不标注未实测的连通性、时延或吞吐数据，跨端联调需在对应板卡、broker 与工具链环境下另行验证。
 
