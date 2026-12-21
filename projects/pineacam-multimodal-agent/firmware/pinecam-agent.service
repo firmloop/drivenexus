@@ -1,0 +1,21 @@
+[Unit]
+Description=PineCAM inspection agent (MQTT + touchscreen panel)
+Conflicts=launcher.service
+After=network.target wifi.service
+Wants=network.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+WorkingDirectory=/root
+Environment=PYTHONUNBUFFERED=1
+Environment=LD_LIBRARY_PATH=/usr/local/lib:/usr/lib:/opt/lib:/opt/usr/lib:/soc/lib
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/opt/bin:/opt/usr/bin
+ExecStart=/usr/local/bin/python3 -u /root/pinecam_agent.py
+Restart=always
+RestartSec=5
+StandardOutput=append:/root/pinecam_agent.log
+StandardError=append:/root/pinecam_agent.log
+
+[Install]
+WantedBy=multi-user.target

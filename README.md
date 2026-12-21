@@ -11,7 +11,7 @@
 ![Edge AI](https://img.shields.io/badge/Edge-AI%20%2F%20On--Device--AI-yellow.svg)
 ![BMS](https://img.shields.io/badge/BMS-BQ76930%20%2FBattery--Management-lightgreen.svg)
 
-DriveNexus DCP 面向一台带作业机构的移动作业机器人（AGV / AMR），提供成套分布式电控参考平台：现场终端与边缘网关负责采集、总线接入与上云升级；上位机与嵌入式 HMI 提供统一监控与人机交互；EtherCAT 主站与 FOC 伺服从站构成实时运动控制层；平台后续向边缘智能域（松果 CAM 多模态交互终端 + RK3588 本地算力节点）与 BQ76930 电池管理方向扩展。各模块在不同硬件平台上独立构建，经 Modbus / CAN / MQTT / EtherCAT 协同，形成 **现场执行 → 采集联网 → 人机交互 → 实时控制 → 智能决策 → 供电管理** 的完整电控体系。
+DriveNexus DCP 面向一台带作业机构的移动作业机器人（AGV / AMR），提供成套分布式电控参考平台：现场终端与边缘网关负责采集、总线接入与上云升级；上位机与嵌入式 HMI 提供统一监控与人机交互；EtherCAT 主站与 FOC 伺服从站构成实时运动控制层；平台已落地松果 CAM 台架巡检链路（边缘智能域），并规划向 RK3588 本地算力节点与 BQ76930 电池管理方向扩展。各模块在不同硬件平台上独立构建，经 Modbus / CAN / MQTT / EtherCAT 协同，形成 **现场执行 → 采集联网 → 人机交互 → 实时控制 → 智能决策 → 供电管理** 的完整电控体系。
 
 > 本仓为产品级**参考实现**（参考设计与工程示例），非量产商品固件；仓库仅纳入应用层源码、工程定义与自有配置。HAL / 标准库、RT-Thread 内核、lwIP、FreeModbus、LVGL、QtMqtt、HPM SDK、SSC 协议栈、IgH 协议栈本体等第三方依赖未复制进仓，各模块 README 的「依赖与获取」一节注明了名称、用途与官方获取方式。
 
@@ -27,7 +27,7 @@ DriveNexus DCP 面向一台带作业机构的移动作业机器人（AGV / AMR�
 
 ### 整机构成与子系统对应
 
-整机的电控职责按下列构成拆分到各子系统；一期为源码已入仓的参考实现，二期为源码待入的规划方向，状态列如实标注，不把规划项计入已实现能力。
+整机的电控职责按下列构成拆分到各子系统；一期为源码已入仓的参考实现，二期松果 CAM 台架巡检链路已落地，其余（RK3588 备选节点、BMS）为规划方向；状态列如实标注，不把规划项计入已实现能力。
 
 | 整机构成 | 承担子系统 | 硬件平台 | 分期状态 |
 |---|---|---|---|
@@ -35,7 +35,7 @@ DriveNexus DCP 面向一台带作业机构的移动作业机器人（AGV / AMR�
 | 现场状态采集与总线接入 | STM32 OTA 终端、RT-Thread 边缘网关 | STM32F103 · STM32F407 | 一期已落地 · 配套 |
 | 本地 / 工位监控与人机交互 | Qt 三协议上位机、i.MX6 微桌面 HMI | PC Qt5 · i.MX6 嵌入式 Linux | 一期已落地 · 配套 |
 | 电池采样、均衡、保护与电量估算 | BQ76930 BMS | 待定 MCU + BQ76930 AFE | 二期规划待入 |
-| 视觉 / 语音多模态交互终端 | 松果 CAM 多模态交互终端 | 松果 CAM（AX630C + OpenBMB 模型 API） | 二期规划待入 |
+| 视觉多模态巡检终端 | 松果 CAM 多模态巡检终端 | 松果 CAM（AX630C + OpenBMB 模型 API + 触摸屏） | 二期已落地 · 台架巡检（语音/PMOD 后续） |
 | 视觉 / 状态本地推理与辅助决策（备选算力节点） | RK3588 备选算力控制器 | RK3588（ARM Linux + NPU） | 二期规划待入 |
 | 跨端固件远程升级（横向能力） | 双分区 OTA · HTTP 分块下载 + CRC 校验 | 终端 · 网关 · 微桌面 | 一期已落地 · 横向 |
 
@@ -49,9 +49,9 @@ DriveNexus DCP 面向一台带作业机构的移动作业机器人（AGV / AMR�
 - **采集上云**：STM32 终端 / RT-Thread 网关采集现场状态，经 Modbus / CAN / MQTT 上报；
 - **人机监控**：Qt 上位机与 i.MX6 微桌面 HMI 统一监控与命令下发；
 - **远程升级**：双分区 OTA / HTTP 分块下载 + CRC 校验跨终端、网关、HMI 三端落地；
-- **供电管理与边缘智能（二期预留）**：BQ76930 BMS 负责电池采样、保护与电量估算；松果 CAM 承担视觉 / 语音多模态交互与问答播报，RK3588 作为备选本地算力节点承担端侧推理与辅助决策。
+- **供电管理与边缘智能（二期）**：BQ76930 BMS 负责电池采样、保护与电量估算（规划）；松果 CAM 已落地台架巡检链路——按清单执行视觉 / OCR 巡检、本地规则分级、屏显反馈并经 MQTT 上报 Qt 上位机，语音播报与 PMOD 本地反馈为后续扩展；RK3588 作为备选本地算力节点承担端侧推理与辅助决策（规划）。
 
-> **落地边界**：以上为平台设计面向的目标整机场景。除伺服从站经 TwinCAT 完成单机联机外，整机组网、上云闭环与二期电源 / 边缘域均未在一套硬件上联调；连通性、时延、抖动与识别 / 保护性能以实际上机测量为准，详见 [`docs/系统集成与联调路线图.md`](docs/系统集成与联调路线图.md)。
+> **落地边界**：以上为平台设计面向的目标整机场景。除伺服从站经 TwinCAT 完成单机联机、松果 CAM 台架巡检经 MQTT 与 Qt 上位机完成联调外，整机组网、云平台闭环与二期电源 / 边缘算力均未在一套硬件上联调；连通性、时延、抖动与识别 / 保护性能以实际上机测量为准，详见 [`docs/系统集成与联调路线图.md`](docs/系统集成与联调路线图.md)。
 
 ### 现场痛点与平台对应做法
 
@@ -62,7 +62,7 @@ DriveNexus DCP 面向一台带作业机构的移动作业机器人（AGV / AMR�
 | 设备状态缺统一监控界面，现场调试与远程运维依赖人工 | Qt 上位机与 i.MX6 微桌面 HMI 提供统一监控、命令下发与本地操作 | ④ 人机交互域 |
 | 固件现场升级繁琐，缺可回滚的远程升级手段 | 同一 OTA 范式跨终端 / 网关 / HMI 落地：双分区跳转、分块下载、CRC 校验 | 横向能力 |
 | 电池供电机型需电芯采样、保护与电量估算（二期） | BQ76930 BMS 采样、均衡、保护与 SOC 估算，预留与运动域的保护联动 | ① 电源管理域（规划） |
-| 现场实物 / 状态缺统一视觉 + 语音入口，核对讲解依赖人工到场（二期） | 松果 CAM 终端做图像理解、OCR、语音问答与播报，经 PMOD 驱动本地反馈 | ⑤ 边缘智能域（规划） |
+| 现场实物 / 状态缺统一视觉 + 语音入口，核对讲解依赖人工到场 | 松果 CAM 终端做清单驱动视觉理解、OCR 与本地规则分级，屏显反馈并经 MQTT 上报 Qt 上位机；语音播报与 PMOD 本地反馈后续扩展 | ⑤ 边缘智能域（台架巡检已落地） |
 | 现场状态需本地识别与决策，减少上云依赖（二期备选） | RK3588 本地算力节点做视觉 / 状态推理，与主站算力分工 | ⑤ 边缘智能域（规划） |
 
 ### 个人贡献边界
@@ -90,8 +90,8 @@ minicpm  maixcam  pineacam  multimodal-agent  vision-language
 
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
-│ ⑤ 边缘智能域（二期规划 · 松果 CAM 终端 + RK3588 备选节点）           │
-│   松果 CAM：视觉 / 语音多模态交互 · MiniCPM 模型 API · Harness 工具 │
+│ ⑤ 边缘智能域（松果 CAM 台架巡检已落地 · RK3588 备选规划）           │
+│   松果 CAM：清单巡检 · MiniCPM API · OCR/规则分级 · 触摸屏 · MQTT    │
 │   RK3588（备选）：本地端侧推理 · 缺陷 / 姿态识别 · 预测性维护        │
 ├─────────────────────────────────────────────────────────────────────┤
 │ ④ 人机交互域（一期 · L2）                                            │
@@ -111,7 +111,7 @@ minicpm  maixcam  pineacam  multimodal-agent  vision-language
 ```
 
 - **一期（已落地）**：②现场采集执行、④人机交互、③管控与实时运动控制三类子系统，经现场总线与网络协同；③为核心深耕部分，②④为配套佐证。
-- **二期（规划待入）**：⑤边缘智能域在管控层之上做多模态交互与状态决策——松果 CAM 终端走模型 API 完成视觉 / 语音理解与本地反馈，RK3588 作为备选本地算力节点承接端侧推理；①电源管理域为电池供电整机提供采样、保护与电量估算。各规划项接入现有通信族并入平台，不另起孤岛。
+- **二期（松果 CAM 台架巡检已落地；其余规划）**：⑤边缘智能域中，松果 CAM 已落地清单驱动巡检、MiniCPM 视觉 / OCR、本地规则分级、触摸屏反馈与 MQTT 上报，并与 Qt 上位机 PineCAM 页完成联调；语音播报、CPM Harness / PMOD 外设与 ThingsBoard 为后续扩展；RK3588 作为备选本地算力节点承接端侧推理（规划）；①电源管理域为电池供电整机提供采样、保护与电量估算（规划）。各规划项接入现有通信族并入平台，不另起孤岛。
 - 各域硬件平台相互独立、可独立构建；旧分层标签 L1 / L2 / L3 与上域名的对应关系见下表导航。
 
 ## 产品模块与导航
@@ -141,13 +141,13 @@ minicpm  maixcam  pineacam  multimodal-agent  vision-language
 
 > **定位说明**：「核心候选」两块对应运动控制与工业以太网方向，含金量最高，建议择其一做出真机闭环与实测数据作为主攻；「配套」四块作为 MCU 固件、联网、上位机与 HMI 能力的佐证，陈述时简写。
 
-### 二期 · 规划待入工程（源码未到位，暂未入仓）
+### 二期 · 松果 CAM 台架巡检已落地项与规划待入工程
 
-> 以下两个工程目前**源码尚未纳入**，仓内不含其实现，不计入已具备的能力；待源码到位后按同一清洗口径归集，并在本表补全技术栈与源码状态。目录下先以占位 README 记录场景职责、预期技术栈与对接接口。
+> 松果 CAM 台架巡检链路（板端固件、巡检清单、systemd 单元与 Qt PineCAM 页）已入仓并完成实机联调；语音 / PMOD / ThingsBoard 与 RK3588、BMS 仍为规划待入，源码未到位前不计入已实现能力，待归集后按同一清洗口径补全。
 
-| 规划工程 | 所属域 · 方向 | 预期技术栈 | 与一期平台的对接 | 状态 |
+| 工程 | 所属域 · 方向 | 技术栈 / 预期技术栈 | 与平台的对接 | 状态 |
 |---|---|---|---|---|
-| [松果 CAM 多模态交互终端](projects/pineacam-multimodal-agent/) | ⑤ 边缘智能域 · OpenBMB 套件多模态交互 | MaixPy / MaixCDK、MiniCPM 模型 API（V / OCR / o / VoxCPM / 文本）、CPM Harness 工具封装、PMOD IO 与 MQTT/HTTP 上报 | 摄像头 / 麦克风采集后经模型 API 理解，Harness 调度 LED / 舵机 / 屏显 / 喇叭做本地反馈，结果经网络上报 L2 或云平台；非实时交互，不占用 L3 控制周期 | 规划待入 |
+| [松果 CAM 多模态巡检终端](projects/pineacam-multimodal-agent/) | ⑤ 边缘智能域 · 台架巡检终端（OpenBMB 套件） | 已落地：Python 3 + MaixPy、MiniCPM-V/OCR API、本地规则层、640×480 触摸屏、MQTT、systemd；后续：MiniCPM-o / VoxCPM、CPM Harness、PMOD IO、ThingsBoard | 按清单执行视觉 / OCR 巡检，板端规则给出 `match/review/unknown` 与 `normal/review/alert`，屏显任务与结果，经 `PINECAM/UPLoad|DownLoad/<deviceId>` 与 Qt 上位机联调；班次小结上报；非实时，不占用 L3 控制周期 | **台架巡检已落地并联调**（语音 / 外设后续） |
 | [端侧 AI 音视频边缘控制器（备选算力节点）](projects/rk3588-edge-ai-controller/) | ⑤ 边缘智能域 · RK3588 本地边缘计算 | Linux 驱动 / 设备树、Buildroot 与 Ubuntu 系统定制、端侧 AI 模型部署、音视频边缘计算 | 经以太网 / CAN 接收现场状态与视觉数据，本地推理结果下发管控层或经网络上云；与 RK3506 主站算力分工：主站管实时调度，RK3588 管非实时推理决策；板上系统与部署素材待归集 | 规划待入 |
 | [BMS 电池管理系统](projects/bms-bq76930/) | ① 电源管理域 · BQ76930 电源管理 | 模拟前端采样、均衡 / 保护策略、SOC 估算、BMS 状态上报 | 经 CAN / UART / RS485 把电芯状态上报网关或主控，纳入统一监控；保护动作与运动控制域预留降功率 / 停机联动接口 | 规划待入 |
 
@@ -155,7 +155,7 @@ minicpm  maixcam  pineacam  multimodal-agent  vision-language
 
 - **采集上云闭环**（② ↔ 云平台 / ④）：L1 终端 / 网关采集传感器与总线数据 → Modbus / CAN 现场总线或 MQTT 上报云平台 → L2 上位机 / 微桌面统一监控 → 下行命令经总线 / 网络解析执行。
 - **运动控制闭环**（③ 主站 ⇄ 从站）：主站 IgH 周期下发位置 / 速度指令 → 从站 CiA402 状态机切换 → FOC 电流 / 速度 / 位置三环级联 → 编码器反馈回传，DC 分布式时钟同步多轴协同。
-- **二期扩展链路（规划）**：⑤ 边缘智能域中，松果 CAM 终端接入视觉 / 语音数据、输出问答与本地反馈，RK3588 备选节点输出本地推理结果；① 电源管理域上报电池状态并提供保护联动；各规划项均经现有通信族并入一期闭环。
+- **二期扩展链路（已落地项 + 规划）**：⑤ 边缘智能域中，松果 CAM 已落地台架巡检链路——清单驱动图像 / OCR 识别、本地规则分级、触摸屏反馈与班次小结经 MQTT 上报 Qt 上位机；语音播报与 PMOD 本地反馈、ThingsBoard 通道、RK3588 备选节点本地推理，以及 ① 电源管理域电池状态上报与保护联动仍为规划；各规划项经现有通信族并入一期闭环。
 
 ## 跨子系统交互矩阵
 
@@ -177,6 +177,7 @@ minicpm  maixcam  pineacam  multimodal-agent  vision-language
 |---|---|---|---|
 | ② 终端 ⇄ ④ 上位机 / 微桌面 | MQTT over WiFi / 4G · 经 broker 中转 | 终端上行 `STM32V9/UPLoad/<CPUID>`；下行订阅 `STM32V9/DownLoad/<CPUID>` | 终端与上位机 / 微桌面 MQTT 客户端源码入仓；broker 未入仓；未联调 |
 | ② 网关 ⇄ ④ 微桌面 / 上位机 | MQTT（paho）· ThingsBoard | telemetry 遥测、attributes 共享属性、RPC request / response | 网关与微桌面 ThingsBoard 客户端源码入仓；未联调 |
+| ⑤ 松果 CAM ⇄ ④ Qt 上位机 PineCAM 页 | MQTT over Wi-Fi · 经 broker 中转 | 上行 `PINECAM/UPLoad/<deviceId>`（`check` / `summary`）；下行 `PINECAM/DownLoad/<deviceId>`（`captureNow`+`taskId` / `setTask` / `summary`） | 板端固件、清单与 Qt PineCAM 页已入仓；设备 `maixcam2-943c` 实机联调通过（拍照巡检 / 班次小结 / 结构化回传） |
 | ② 网关 → 现场从站 | RS485 · FreeModbus 主机轮询 | 主机周期轮询总线从站保持寄存器 | 网关主机源码入仓；被轮询从站可对应终端 Modbus 从站角色 |
 
 ### 三、OTA 固件分发（同一升级模式跨三端落地）
@@ -191,9 +192,9 @@ minicpm  maixcam  pineacam  multimodal-agent  vision-language
 
 - **③ 主站现场总线扩展**：RK3506 板载 CAN-FD / UART / RS485 为现场总线预留接口；仓内主站应用聚焦 EtherCAT 运动控制，未实现与 ② / ④ 总线的互联。
 - **④ 两端关系**：上位机（PC Qt）与微桌面（i.MX6 Qt）同为 MQTT 客户端，经同一 broker 互通；仓内未提供点对点直连通道。
-- **二期规划域对接（未实现）**：⑤ 边缘智能域（松果 CAM 多模态终端、RK3588 备选算力节点）、① BMS 电源管理域与一期各域的桥接链路为规划预留，源码到位前不在仓内联调。松果 CAM 预期经自研 MQTT 主题族 `PINECAM/UPLoad/<deviceId>`、`PINECAM/DownLoad/<deviceId>` 或 ThingsBoard telemetry / RPC 与 L2 互通；与 L3 主从站不直连 EtherCAT 总线，运动状态仅经 L1 / L2 桥接后只读展示。
+- **二期域对接（部分已实现，其余预留）**：⑤ 边缘智能域的松果 CAM 台架巡检链路已按 `PINECAM/UPLoad/<deviceId>`、`PINECAM/DownLoad/<deviceId>` 与 Qt 上位机联调（见上表与项目 README）；CAM 的语音 / PMOD / ThingsBoard、RK3588 备选算力节点以及 ① BMS 电源管理域与一期各域的桥接链路仍为规划预留，未实现。CAM 与 L3 主从站不直连 EtherCAT 总线，运动状态仅经 L1 / L2 桥接后只读展示。
 
-> **对接口径说明**：以上配对均为工程按协议规范预留的接口。除 ③ 主从经 TwinCAT / IgH 做过联机验证外，其余跨项目组合未在本环境联机跑通；本仓不标注未实测的连通性、时延或吞吐数据，跨端联调需在对应板卡、broker 与工具链环境下另行验证。
+> **对接口径说明**：以上配对均为工程按协议规范预留的接口。除 ③ 主从经 TwinCAT / IgH 做过联机验证、⑤ 松果 CAM 台架巡检经 MQTT 与 Qt PineCAM 页实机联调外，其余跨项目组合未在本环境联机跑通；本仓不标注未实测的连通性、时延或吞吐数据，跨端联调需在对应板卡、broker 与工具链环境下另行验证。
 
 > 各链路的接口参数、集成前置条件与分阶段联调步骤，见 [`docs/系统集成与联调路线图.md`](docs/系统集成与联调路线图.md)。
 
@@ -208,9 +209,9 @@ minicpm  maixcam  pineacam  multimodal-agent  vision-language
 | 电路设计 / PCB | ③ 主控板 / 子板与辅助调试板硬件设计；② 终端 / 网关板沿用既有原理图与外设，不含本人 PCB 工程 |
 | STM32F103 HAL、STM32F407 HAL | ② 终端 / 网关固件开发 |
 | Qt 图形界面开发 | ④ 交互层 |
-| Linux 系统、Linux 应用开发、Linux 驱动开发 | ④ 嵌入式 Linux、③ 主站；⑤ 边缘智能域（规划） |
+| Linux 系统、Linux 应用开发、Linux 驱动开发 | ④ 嵌入式 Linux、③ 主站；⑤ 边缘智能域（松果 CAM 台架巡检已落地） |
 
-> 本仓收录已落地的端到端实战子系统（另列三个规划待入工程），单点练习例程不在本仓重复归集；上表用于说明各实战模块背后对应的底层能力脉络。
+> 本仓收录已落地的端到端实战子系统（另列松果 CAM 台架巡检已落地项与两个规划待入工程），单点练习例程不在本仓重复归集；上表用于说明各实战模块背后对应的底层能力脉络。
 
 ## 能力 — 岗位方向映射
 
@@ -221,7 +222,7 @@ minicpm  maixcam  pineacam  multimodal-agent  vision-language
 | MCU 固件开发 | ② OTA 终端、② RT-Thread 网关 | 外设驱动、中断/DMA、协议栈接入、FreeRTOS/RT-Thread 多任务、双分区 OTA |
 | 嵌入式联网 / 物联网网关 | ② RT-Thread 网关、② OTA 终端 | lwIP、MQTT/HTTP 上云、ThingsBoard 遥测/RPC、Modbus/CAN 现场总线 |
 | Qt 上位机 / 嵌入式 HMI | ④ Qt 上位机、④ Qt 微桌面 | Qt Widgets 多协议交互、后台线程与信号槽、嵌入式桌面外壳、输入法插件 |
-| 边缘智能 / 端侧 AI（规划方向） | ⑤ 松果 CAM 多模态终端、RK3588 备选控制器（规划待入） | 多模态模型 API 调用与 Agent 工具封装、板端外设与屏显反馈；Linux 驱动与系统定制、本地端侧模型部署、音视频边缘计算（源码到位后展开） |
+| 边缘智能 / 端侧 AI（松果 CAM 台架巡检已落地；RK3588 规划） | ⑤ 松果 CAM 多模态巡检终端、RK3588 备选控制器（规划待入） | 清单驱动多模态巡检、MiniCPM 模型 API 调用、本地规则分级、触摸屏反馈与 MQTT / Qt 联调；CPM Harness 工具封装与 PMOD 外设后续扩展；RK3588 的 Linux 驱动与系统定制、本地端侧模型部署、音视频边缘计算（源码到位后展开） |
 | 电池管理（规划方向） | ① BMS（规划待入） | AFE 采样、均衡与保护策略、SOC 估算（源码到位后展开） |
 
 ## 评审阅读路径
@@ -262,8 +263,8 @@ minicpm  maixcam  pineacam  multimodal-agent  vision-language
 - BootLoader 双分区 OTA：Flash 分区拷贝、栈顶合法性校验、跳转启动。
 - HTTP 分块下载固件、CRC32 整包校验；FAL 分区 + EasyFlash 参数持久化。
 
-### 边缘智能与电源管理（二期规划）
-- **多模态交互终端（松果 CAM，规划待入）**：MiniCPM 系列模型 API 调用、视觉理解 / OCR / 语音对话 / TTS、CPM Harness 工具封装、PMOD 外设与屏显反馈；当前仓内无对应源码。
+### 边缘智能与电源管理（松果 CAM 台架巡检已落地；其余规划）
+- **多模态巡检终端（松果 CAM，台架巡检已落地）**：Python 3 + MaixPy 板端 agent、6 任务清单、MiniCPM-V / OCR 模型 API、本地规则分级、640×480 触摸屏交互、班次小结、MQTT 上报与 Qt PineCAM 页联调；语音对话 / TTS、CPM Harness 工具封装、PMOD 外设与 ThingsBoard 通道为后续扩展。
 - **本地边缘算力（RK3588，备选规划待入）**：端侧模型部署、视觉 / 音视频采集与推理、状态识别与预测性维护；板上系统与部署素材待归集，当前仓内无对应源码。
 - **电池管理（BQ76930，规划待入）**：电芯采样、均衡、保护策略与 SOC 估算；当前仓内无对应源码。
 
@@ -282,7 +283,7 @@ minicpm  maixcam  pineacam  multimodal-agent  vision-language
 | 上位机 | Qt 5.15 | Widgets / SerialPort / Network / MQTT | Qt 官方 |
 | Linux 主站 | IgH EtherCAT Master | 主站协议栈本体（未入仓） | IgH 官方源码 |
 | 从站 | HPM SDK + MCL 电机库 + SSC Tool | SDK、电机库与从站协议栈生成代码（未入仓） | 先楫官方 SDK / Beckhoff SSC |
-| 多模态终端（规划） | OpenBMB 模型 API、MaixPy / MaixCDK 框架 | 二期规划，源码到位后补版本与获取方式 | ModelBest 平台 / Sipeed 官方 Wiki |
+| 多模态终端（台架巡检已落地） | OpenBMB 模型 API、MaixPy / MaixCDK、paho-mqtt | 板端 Python 3.13 + MaixPy + paho-mqtt + MiniCPM-V / OCR API；语音 / PMOD / ThingsBoard 后续补齐 | ModelBest 平台 / Sipeed 官方 Wiki |
 | 边缘算力（规划备选） | RK3588 SDK / 端侧推理框架 | 二期规划，源码到位后补版本与获取方式 | Rockchip 官方 / 对应框架官方 |
 | 电源管理（规划） | BQ76930 AFE 驱动 | 二期规划，源码到位后补版本与获取方式 | TI 官方 |
 
@@ -294,7 +295,7 @@ minicpm  maixcam  pineacam  multimodal-agent  vision-language
 2. 按 README「依赖与获取」补齐 SDK / 协议栈 / 库后，在对应 IDE 或命令行工具链中打开工程构建；
 3. 烧录到目标板卡后，按 README「运行样例」一节对照串口输出、界面现象或总线报文验证。
 
-> 本仓库在云主机环境整理，未安装交叉编译工具链与目标板卡，仓内代码未经本机编译烧录；复现需在对应开发环境中补齐依赖后构建。
+> 除 Qt 上位机已在本机 Windows + Qt 5.15 环境编译验证、松果 CAM 台架固件已在 MaixCAM2 实机部署并与 Qt 联调外，其余工程在云主机环境整理，未安装对应交叉编译工具链与目标板卡，仓内代码未经本机编译烧录；复现需在对应开发环境中补齐依赖后构建。
 
 ## 仓库结构
 
@@ -314,7 +315,7 @@ minicpm  maixcam  pineacam  multimodal-agent  vision-language
     ├── qt-embedded-micro-desktop/   # L2 · Qt 嵌入式微桌面
     ├── ethercat-master-igh-rk3506/   # L3 · EtherCAT 主站（IgH / RK3506）
     ├── hpm-ethercat-cia402-foc/      # L3 · EtherCAT 伺服从站 FOC
-    ├── pineacam-multimodal-agent/     # ⑤ 边缘智能域 · 松果 CAM 多模态交互终端（规划待入）
+    ├── pineacam-multimodal-agent/     # ⑤ 边缘智能域 · 松果 CAM 多模态巡检终端（台架巡检已落地）
     ├── rk3588-edge-ai-controller/    # ⑤ 边缘智能域 · RK3588 本地算力备选节点（规划待入）
     └── bms-bq76930/                  # ① 电源管理域 · BQ76930 BMS（规划待入）
 ```
@@ -322,9 +323,9 @@ minicpm  maixcam  pineacam  multimodal-agent  vision-language
 ## 复现与依赖说明
 
 - 本仓库仅纳入**应用层源码、工程定义与自有配置**；第三方依赖未复制进仓，各子系统 README 的「依赖与获取」一节注明名称、用途与官方获取方式。
-- 固件类工程需在对应工具链（Keil MDK / STM32CubeIDE / RT-Thread Studio / Embedded Studio / Qt Creator）中补齐依赖后构建；云主机环境未安装交叉编译工具链，仓库内代码未经本机编译烧录。
+- 固件类工程需在对应工具链（Keil MDK / STM32CubeIDE / RT-Thread Studio / Embedded Studio / Qt Creator）中补齐依赖后构建；除 Qt 上位机（Qt 5.15 / MinGW 编译通过）与松果 CAM 台架固件（MaixCAM2 实机部署联调）外，其余工程未经本机编译烧录。
 - **源码口径**：EtherCAT 主站的 IgH 协议栈本体（master/lib/devices/examples）属第三方开源代码，未复制进仓，仓内为应用层、联机测试工程与部署配置；从站的 SSC 生成代码与 HPM MCL 电机库属 SDK/许可组件，需在官方 SDK 与 SSC Tool 环境中生成接入。
-- **展示素材**：OTA 终端、RT-Thread 网关、EtherCAT 主站与从站 FOC 子系统已附板卡实物 / 屏显 / 协议拓扑 / 联机调试截图（见各项目 `assets/`）；Qt 上位机与微桌面未提供运行主界面截图，暂以架构、源码结构与命令样例为说明依据，未配图处不臆造运行画面。
+- **展示素材**：OTA 终端、RT-Thread 网关、EtherCAT 主站与从站 FOC 子系统已附板卡实物 / 屏显 / 协议拓扑 / 联机调试截图（见各项目 `assets/`）；Qt 上位机 PineCAM 页与微桌面未在仓内附运行主界面截图，暂以架构、源码结构与命令样例为说明依据，未配图处不臆造运行画面。
 
 ## 写作与质量口径
 
