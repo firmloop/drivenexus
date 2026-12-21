@@ -28,6 +28,7 @@
 
 PineCAM::PineCAM(QWidget *parent)
     : QWidget(parent)
+    , set(QCoreApplication::applicationDirPath() + "/config.ini", QSettings::IniFormat)
 {
     deviceId = "maixcam2-943c";
     checklistName = "-";
