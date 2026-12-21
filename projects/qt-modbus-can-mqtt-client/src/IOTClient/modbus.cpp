@@ -3,6 +3,7 @@
 
 #include "canopen.h"
 #include "mqtt.h"
+#include "pinecam.h"
 
 Widget::Widget(QWidget *parent)
     : QWidget(parent)
@@ -592,6 +593,8 @@ void Widget::initUi()
     ui->listWidget->addItem(mqtt);
     QListWidgetItem * canopen =  new QListWidgetItem(QIcon(":/images/canopen.png"),"STM32V9 | CANOpen",ui->listWidget);
     ui->listWidget->addItem(canopen);
+    QListWidgetItem * pinecam =  new QListWidgetItem(QIcon(":/images/mqtt.png"),"PineCAM | 巡检",ui->listWidget);
+    ui->listWidget->addItem(pinecam);
     ui->listWidget->setCurrentItem(modbus);// 默认选择 modbus
 
     // 向 tabwidget 内添加界面
@@ -599,6 +602,8 @@ void Widget::initUi()
     ui->tabWidget->addTab(v9mqtt,"V9MQTT");
     CANOpen * v9canopen =  new CANOpen(this);
     ui->tabWidget->addTab(v9canopen,"V9CANOpen");
+    PineCAM * pinecampage =  new PineCAM(this);
+    ui->tabWidget->addTab(pinecampage,"PineCAM");
 
     // 设置 tabwidget 透明
     ui->tabWidget->setStyleSheet("QTabWidget::pane { background: transparent;border: none; }");

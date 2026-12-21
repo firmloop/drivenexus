@@ -14,12 +14,14 @@ SOURCES += \
     canopen.cpp \
     main.cpp \
     modbus.cpp \
-    mqtt.cpp
+    mqtt.cpp \
+    pinecam.cpp
 
 HEADERS += \
     canopen.h \
     modbus.h \
-    mqtt.h
+    mqtt.h \
+    pinecam.h
 
 FORMS += \
     canopen.ui \
