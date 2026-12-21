@@ -1,62 +1,64 @@
 {
-  "checklist": "bench-v1",
-  "name": "DriveNexus 台架现场巡检清单",
+  "checklist": "desk-v2",
+  "name": "DriveNexus 桌面/现场多模态巡检计划",
   "tasks": [
     {
-      "id": "panel",
-      "name": "电控面板检查",
-      "obj": "panel",
-      "goal": "检查电控面板外观：无冒烟、烧焦、异味痕迹；设备与指示灯状态正常；端子与接线无明显松脱。",
-      "expected": "面板外观正常，无异常迹象，指示灯状态正常",
-      "rule": "panel",
-      "prompt": "你是DriveNexus台架现场巡检终端。请观察图片中的电控面板（驱动器、控制器、开关电源、端子排、指示灯、接线等），不要检查电脑屏幕、手机屏幕、纸张。只输出一个JSON对象，不要Markdown代码块，不要额外解释。格式：{\"target_visible\":true或false,\"observed\":\"一句话描述实际看到的设备和状态\",\"abnormal_signs\":[\"观察到的异常迹象，没有就留空数组\"],\"indicators\":[\"指示灯颜色和亮灭状态，没有就留空数组\"],\"ocr\":\"画面中的设备文字，没有就留空\",\"confidence\":0.0到1.0}。只有画面中明确出现电控面板/设备面板时才把target_visible设为true；不是目标或看不清时设为false。不要臆造读数。"
-    },
-    {
-      "id": "lamp",
-      "name": "指示灯状态巡检",
-      "obj": "lamp",
-      "goal": "检查设备面板指示灯：运行/电源灯状态清晰可辨，正常应为绿色常亮，不应出现红色告警灯。",
-      "expected": "指示灯为绿色常亮，无红色告警灯",
-      "rule": "lamp",
-      "prompt": "你是DriveNexus台架现场巡检终端。请检查图片中的设备面板指示灯/状态灯，不要检查电脑屏幕或手机屏幕。只输出一个JSON对象，不要Markdown，不要额外解释。格式：{\"target_visible\":true或false,\"observed\":\"一句话描述看到的指示灯\",\"lamps\":[{\"color\":\"green|red|amber|off|other\",\"state\":\"on|off|blinking|unknown\"}],\"abnormal_signs\":[\"异常迹象，没有就留空数组\"],\"confidence\":0.0到1.0}。画面中没有明确指示灯时target_visible设为false。不要臆造灯色。"
+      "id": "board",
+      "name": "开发板/设备外观巡检",
+      "obj": "device",
+      "goal": "检查画面中的开发板、控制器或电子设备：板卡与器件外观正常，无明显烧焦、破损、松脱、异物；接口连接正常。",
+      "expected": "设备外观正常，无明显烧焦、破损或松脱",
+      "rule": "visual",
+      "prompt": "你是 DriveNexus 现场多模态巡检终端。请检查图片中的开发板、控制板、驱动器或电子设备本体（PCB、芯片、接口、元器件、排线等），不要把普通文具、纸张或无关桌面杂物当作目标。只输出一个JSON对象，不要Markdown代码块，不要额外解释。格式：{\"target_visible\":true或false,\"observed\":\"一句话描述实际看到的设备外观与状态\",\"abnormal_signs\":[\"观察到的异常迹象，如烧焦/破损/松脱/异物等，没有就留空数组\"],\"ocr\":\"画面中的设备文字，没有就留空\",\"confidence\":0.0到1.0}。只有画面中明确出现开发板或电子设备时才把target_visible设为true；不是目标或看不清时设为false。不要臆造。"
     },
     {
       "id": "label",
-      "name": "铭牌丝印核对",
+      "name": "设备标识 OCR 核对",
       "obj": "label",
-      "goal": "提取设备铭牌或丝印文字，核对是否包含清单关键词 DriveNexus / DCP；文字应清晰可读。",
-      "expected_keywords": ["DriveNexus", "DCP"],
-      "expected": "铭牌或丝印文字清晰，并包含关键词 DriveNexus 或 DCP",
+      "goal": "提取板卡丝印、设备铭牌或平台界面标题文字，核对是否包含平台标识或器件型号（DriveNexus / DCP / HPM5E3Y / MaixCAM / Sipeed）。",
+      "expected_keywords": ["DriveNexus", "DCP", "HPM5E3Y", "MaixCAM", "Sipeed"],
+      "expected": "文字清晰可读，并包含任一平台标识或器件型号",
       "rule": "label",
       "use_ocr": true,
-      "prompt": "请识别并输出图片中设备铭牌或丝印上的文字，保持原有行序，不要解释，不要补全看不清的字。"
+      "prompt": "请识别并输出图片中设备铭牌、板卡丝印或界面标题上的文字，保持原有行序，不要解释，不要补全看不清的字。"
     },
     {
-      "id": "wire",
-      "name": "线束接头巡检",
-      "obj": "wire",
-      "goal": "检查线束与端子连接：接头插接到位、无松脱、无破损、无裸露铜线，走线无明显异常。",
-      "expected": "线束与接头连接牢固，无破损或裸露",
-      "rule": "wire",
-      "prompt": "你是DriveNexus台架现场巡检终端。请检查图片中的线束、端子、接头与走线，不要检查电脑屏幕。只输出一个JSON对象，不要Markdown，不要额外解释。格式：{\"target_visible\":true或false,\"observed\":\"一句话描述实际看到的线束/接头状态\",\"abnormal_signs\":[\"松动/脱开/破损/裸露铜线等异常，没有就留空数组\"],\"ocr\":\"\",\"confidence\":0.0到1.0}。画面中没有线束或接头时target_visible设为false。不要臆造。"
+      "id": "lamp",
+      "name": "状态指示灯巡检",
+      "obj": "lamp",
+      "goal": "检查设备状态指示灯或指示区域：正常应为绿色常亮，不应出现红色告警灯；黄/琥珀色需关注。",
+      "expected": "指示灯为绿色正常状态，无红色告警灯",
+      "rule": "lamp",
+      "prompt": "你是 DriveNexus 现场多模态巡检终端。请检查图片中清晰可见的设备指示灯、状态灯或圆形灯态指示。只输出一个JSON对象，不要Markdown，不要额外解释。格式：{\"target_visible\":true或false,\"observed\":\"一句话描述看到的指示灯\",\"lamps\":[{\"color\":\"green|red|amber|off|other\",\"state\":\"on|off|blinking|unknown\"}],\"abnormal_signs\":[\"异常迹象，没有就留空数组\"],\"confidence\":0.0到1.0}。画面中没有明确指示灯或灯态时target_visible设为false。不要臆造灯色。"
     },
     {
-      "id": "joint",
-      "name": "作业机构巡检",
-      "obj": "joint",
-      "goal": "检查台架作业机构：电机、联轴器、丝杆、支架与传动件无明显变形、松动、卡滞、异物或损伤。",
-      "expected": "机构连接牢固，无明显变形、松动、卡滞或异物",
-      "rule": "joint",
-      "prompt": "你是DriveNexus台架现场巡检终端。请检查图片中的电机、联轴器、丝杆、支架等作业机构，不要检查电脑屏幕。只输出一个JSON对象，不要Markdown，不要额外解释。格式：{\"target_visible\":true或false,\"observed\":\"一句话描述实际看到的机构状态\",\"abnormal_signs\":[\"变形/松动/卡滞/异物/损伤等异常，没有就留空数组\"],\"ocr\":\"\",\"confidence\":0.0到1.0}。画面中没有机械机构时target_visible设为false。不要臆造。"
+      "id": "port",
+      "name": "接口与线束巡检",
+      "obj": "port",
+      "goal": "检查 USB/Type-C/排针/端子等接口与线缆连接：插接到位，无松脱、破损或裸露铜线。",
+      "expected": "接口与线缆连接牢固，无破损或松脱",
+      "rule": "visual",
+      "prompt": "你是 DriveNexus 现场多模态巡检终端。请检查图片中的接口、插头、线缆与端子连接状态（USB/Type-C/排针/端子/排线等）。只输出一个JSON对象，不要Markdown，不要额外解释。格式：{\"target_visible\":true或false,\"observed\":\"一句话描述实际看到的接口/线缆状态\",\"abnormal_signs\":[\"松动/脱开/破损/裸露铜线等异常，没有就留空数组\"],\"ocr\":\"\",\"confidence\":0.0到1.0}。画面中没有明确接口或线缆时target_visible设为false。不要臆造。"
+    },
+    {
+      "id": "hmi",
+      "name": "上位机界面核对",
+      "obj": "hmi",
+      "goal": "拍摄运行 Qt DriveNexus 上位机的屏幕，核对 PineCAM 巡检界面是否正常显示、关键文字是否可读、无错误弹窗。",
+      "expected_keywords": ["PineCAM", "巡检"],
+      "expected": "上位机 PineCAM 界面正常显示且关键文字可读",
+      "rule": "label",
+      "use_ocr": true,
+      "prompt": "请识别图片中上位机屏幕上的标题、状态栏和关键界面文字，保持原有行序，不要解释，不要补全看不清的字。"
     },
     {
       "id": "meter",
-      "name": "仪表读数记录",
+      "name": "屏幕/仪表读数记录",
       "obj": "meter",
-      "goal": "读取仪表或设备显示屏上的读数并记录；未配置阈值基线时仅作记录并转人工复核。",
-      "expected": "读数清晰可读；未配置阈值时需人工复核",
+      "goal": "读取仪表或设备显示屏上的数值并记录；可在上位机配置上下限阈值后自动判定越界并告警。",
+      "expected": "读数清晰可读；配置阈值后进行自动判定",
       "rule": "meter",
-      "prompt": "你是DriveNexus台架现场巡检终端。请读取图片中仪表或设备显示屏上的读数，不要读取电脑浏览器里的聊天文字。只输出一个JSON对象，不要Markdown，不要额外解释。格式：{\"target_visible\":true或false,\"observed\":\"一句话描述看到的仪表或屏幕\",\"reading\":\"读数原文，没有就留空\",\"unit\":\"单位，没有就留空\",\"ocr\":\"画面中的数字和文字\",\"abnormal_signs\":[],\"confidence\":0.0到1.0}。没有明确仪表/设备读数时target_visible设为false。不要臆造读数。"
+      "prompt": "你是 DriveNexus 现场多模态巡检终端。请读取图片中仪表或设备显示屏上的数值，不要读取无关的浏览器聊天文字。只输出一个JSON对象，不要Markdown，不要额外解释。格式：{\"target_visible\":true或false,\"observed\":\"一句话描述看到的仪表或屏幕\",\"reading\":\"读数原文，没有就留空\",\"unit\":\"单位，没有就留空\",\"ocr\":\"画面中的数字和文字\",\"abnormal_signs\":[],\"confidence\":0.0到1.0}。没有明确仪表/设备读数时target_visible设为false。不要臆造读数。"
     }
   ]
 }

@@ -1,8 +1,15 @@
 #!/usr/bin/env python3
-"""PineCAM field inspection agent: checklist-driven inspection + MQTT + touchscreen UI."""
+"""PineCAM v3 multimodal inspection & operations terminal (firmware 2.0.0).
+
+Board side: checklist-driven VLM/OCR inspection, local rule grading, full patrol,
+scheduled patrol, alarm acknowledgement, photo Q&A, TTS voice feedback, touchscreen UI,
+MQTT state/heartbeat/outbox/history sync. Designed for DriveNexus DCP edge domain.
+"""
 
 import base64
+import copy
 import json
+import os
 import queue
 import re
 import signal
@@ -14,6 +21,13 @@ import time
 from maix import camera, display, image, touchscreen
 import paho.mqtt.client as mqtt
 
+# Lean rootfs ships CA bundle at /etc/ssl/certs/ca-certificates.crt, while Python's
+# compiled default path points at /usr/lib/ssl/cert.pem (missing). Point urllib/SSL
+# at the real bundle before map_demos.speech creates its default context.
+if os.path.exists("/etc/ssl/certs/ca-certificates.crt"):
+    os.environ.setdefault("SSL_CERT_FILE", "/etc/ssl/certs/ca-certificates.crt")
+
+FW_VERSION = "2.0.0"
 BROKER = "broker.emqx.io"
 PORT = 1883
 DEVID = "maixcam2-943c"
@@ -23,13 +37,31 @@ SHOT = "/root/shot.jpg"
 VLM = "/root/pinecam_vlm.py"
 CHECKLIST_PATH = "/root/pinecam_checklist.json"
 EVENTS_PATH = "/root/pinecam_events.jsonl"
+ACKS_PATH = "/root/pinecam_acks.json"
+SCHEDULE_PATH = "/root/pinecam_schedule.json"
+CONFIG_PATH = "/root/pinecam_config.json"
+OUTBOX_PATH = "/root/pinecam_outbox.jsonl"
+TTS_PATH = "/root/pinecam_tts.wav"
 FONT = "/maixapp/share/font/SourceHanSansCN-Regular.otf"
+MAP_APP = "/maixapp/modelbest/current/apps/map_vision_cam2"
 
 DOWN_Q = queue.Queue()
 STOP = threading.Event()
 STATE_LOCK = threading.Lock()
+ACK_LOCK = threading.RLock()
+OUTBOX_LOCK = threading.Lock()
+SPEECH_LOCK = threading.Lock()
+SCHED_LOCK = threading.Lock()
 TASKS = []
 CHECKLIST = {}
+ACKS = {}
+SCHEDULE = {"enabled": False, "intervalSec": 60}
+NEXT_PATROL_AT = 0.0
+SPEECH_PENDING = None
+SPEECH_EVENT = threading.Event()
+LAST_HB = 0.0
+LAST_OUTBOX_TRY = 0.0
+
 STATE = {
     "connected": False,
     "busy": False,
@@ -41,13 +73,19 @@ STATE = {
     "last_time": "",
     "publish_error": "",
     "version": 0,
+    "pending_count": 0,
+    "progress": "",
+    "voice_enabled": True,
+    "schedule_enabled": False,
+    "schedule_interval": 60,
 }
 
 screen = None
 touch = None
 canvas = None
 W, H = 640, 480
-BTN_Y = 372
+BTN_Y = 362
+BTN_H = 88
 
 BG = None
 CARD = None
@@ -55,6 +93,7 @@ BORDER = None
 FG = None
 SUBTEXT = None
 ACCENT = None
+SECOND = None
 GREEN = None
 AMBER = None
 RED = None
@@ -64,9 +103,21 @@ LEVEL_MAP = {}
 VERDICT_MAP = {}
 
 ALERT_WORDS = [
-    "冒烟", "烧焦", "烧毁", "焦糊", "起火", "火花", "漏电", "裸露", "破损",
-    "断裂", "脱落", "松脱", "故障", "报警", "smoke", "burn", "spark", "damage",
-    "broken", "loose", "leak",
+    "冒烟", "烧焦", "烧毁", "烧蚀", "焦糊", "发黑", "碳化", "起火", "火花", "漏电",
+    "裸露", "破损", "断裂", "脱落", "松脱", "故障", "报警", "击穿", "裂痕", "断线",
+    "虚接", "短路", "过压", "欠压", "异味", "smoke", "burn", "spark", "damage",
+    "broken", "loose", "leak", "crack",
+]
+
+DEFAULT_TASKS = [
+    {
+        "id": "board",
+        "name": "开发板/设备外观巡检",
+        "obj": "device",
+        "goal": "检查画面中的开发板、控制器或电子设备外观与接口状态。",
+        "expected": "设备外观正常，无明显烧焦、破损或松脱",
+        "rule": "visual",
+    }
 ]
 
 
@@ -78,14 +129,100 @@ signal.signal(signal.SIGTERM, handle_signal)
 signal.signal(signal.SIGINT, handle_signal)
 
 
+def now_ms():
+    return int(time.time() * 1000)
+
+
+def one_line(s, limit=160):
+    return re.sub(r"\s+", " ", str(s or "")).strip()[:limit]
+
+
 def update_state(**kw):
     with STATE_LOCK:
         STATE.update(kw)
         STATE["version"] += 1
 
 
+def load_json(path, default):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return copy.deepcopy(default)
+
+
+def atomic_write_json(path, obj):
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, path)
+
+
+def load_config():
+    data = load_json(CONFIG_PATH, {"voice": True})
+    return {"voice": bool(data.get("voice", True))}
+
+
+def save_config(cfg):
+    atomic_write_json(CONFIG_PATH, cfg)
+
+
+def load_schedule():
+    data = load_json(SCHEDULE_PATH, {"enabled": False, "intervalSec": 60})
+    try:
+        interval = int(data.get("intervalSec", 60))
+    except Exception:
+        interval = 60
+    interval = max(15, min(3600, interval))
+    return {"enabled": bool(data.get("enabled", False)), "intervalSec": interval}
+
+
+def save_schedule(sched):
+    atomic_write_json(SCHEDULE_PATH, sched)
+
+
+def load_acks():
+    data = load_json(ACKS_PATH, {})
+    return data if isinstance(data, dict) else {}
+
+
+def save_acks():
+    with ACK_LOCK:
+        snapshot = dict(ACKS)
+    try:
+        atomic_write_json(ACKS_PATH, snapshot)
+    except Exception as e:
+        print("[acks] save failed:", repr(e), flush=True)
+
+
+def event_key(ts, task_id):
+    try:
+        t = int(float(ts))
+    except Exception:
+        t = 0
+    return "%d|%s" % (t, str(task_id or ""))
+
+
+def evt_key(evt):
+    return event_key(evt.get("ts", 0), evt.get("taskId", ""))
+
+
+def decorate_ack(evt):
+    copy_evt = dict(evt)
+    if copy_evt.get("evt") == "check":
+        with ACK_LOCK:
+            rec = ACKS.get(evt_key(copy_evt))
+        if rec:
+            copy_evt["acked"] = True
+            copy_evt["disposition"] = rec.get("disposition", "")
+            copy_evt["ackTs"] = rec.get("ackTs", 0)
+        else:
+            copy_evt["acked"] = False
+    return copy_evt
+
+
 def init_colors():
-    global BG, CARD, BORDER, FG, SUBTEXT, ACCENT, GREEN, AMBER, RED, MUTED, GRAY
+    global BG, CARD, BORDER, FG, SUBTEXT, ACCENT, SECOND, GREEN, AMBER, RED, MUTED, GRAY
     global LEVEL_MAP, VERDICT_MAP
     BG = image.Color.from_rgb(13, 18, 29)
     CARD = image.Color.from_rgb(24, 33, 48)
@@ -93,6 +230,7 @@ def init_colors():
     FG = image.Color.from_rgb(244, 249, 255)
     SUBTEXT = image.Color.from_rgb(148, 163, 184)
     ACCENT = image.Color.from_rgb(41, 174, 152)
+    SECOND = image.Color.from_rgb(43, 92, 148)
     GREEN = image.Color.from_rgb(46, 204, 113)
     AMBER = image.Color.from_rgb(245, 176, 65)
     RED = image.Color.from_rgb(225, 85, 95)
@@ -110,55 +248,136 @@ def init_colors():
     }
 
 
+# ---------------------------------------------------------------------------
+# Checklist / prompts / rule layer
+# ---------------------------------------------------------------------------
+
+def default_prompt(task):
+    rule = task.get("rule", "visual")
+    if rule == "label":
+        return ("请识别并输出图片中设备铭牌、板卡丝印或界面标题上的文字，保持原有行序，"
+                "不要解释，不要补全看不清的字。")
+    if rule == "lamp":
+        return ("你是 DriveNexus 现场多模态巡检终端。请检查图片中清晰可见的设备指示灯、状态灯或圆形灯态指示。"
+                "只输出一个JSON对象，不要Markdown，不要额外解释。格式："
+                "{\"target_visible\":true或false,\"observed\":\"一句话描述看到的指示灯\","
+                "\"lamps\":[{\"color\":\"green|red|amber|off|other\",\"state\":\"on|off|blinking|unknown\"}],"
+                "\"abnormal_signs\":[\"异常迹象，没有就留空数组\"],\"confidence\":0.0到1.0}。"
+                "画面中没有明确指示灯或灯态时target_visible设为false。不要臆造灯色。")
+    if rule == "meter":
+        return ("你是 DriveNexus 现场多模态巡检终端。请读取图片中仪表或设备显示屏上的数值，不要读取无关的聊天文字。"
+                "只输出一个JSON对象，不要Markdown，不要额外解释。格式："
+                "{\"target_visible\":true或false,\"observed\":\"一句话描述看到的仪表或屏幕\","
+                "\"reading\":\"读数原文，没有就留空\",\"unit\":\"单位，没有就留空\","
+                "\"ocr\":\"画面中的数字和文字\",\"abnormal_signs\":[],\"confidence\":0.0到1.0}。"
+                "没有明确仪表/设备读数时target_visible设为false。不要臆造读数。")
+    name = task.get("name", "目标检查")
+    goal = task.get("goal", "检查画面中的目标设备外观与连接状态。")
+    return ("你是 DriveNexus 现场多模态巡检终端。当前任务：%s。%s "
+            "只输出一个JSON对象，不要Markdown代码块，不要额外解释。格式："
+            "{\"target_visible\":true或false,\"observed\":\"一句话描述实际看到的目标与状态\","
+            "\"abnormal_signs\":[\"观察到的异常迹象，没有就留空数组\"],"
+            "\"ocr\":\"画面中的设备文字，没有就留空\",\"confidence\":0.0到1.0}。"
+            "只有画面中明确出现任务目标时才把target_visible设为true；不是目标或看不清时设为false。不要臆造。"
+            % (name, goal))
+
+
+def normalize_task(raw):
+    if not isinstance(raw, dict):
+        return None
+    tid = str(raw.get("id", "")).strip()
+    name = str(raw.get("name", "")).strip()
+    if not tid or not name:
+        return None
+    rule = str(raw.get("rule", "visual")).strip().lower() or "visual"
+    if rule == "hmi":
+        rule = "label"
+    if rule not in ("visual", "label", "lamp", "meter"):
+        rule = "visual"
+    if raw.get("use_ocr") and rule == "visual":
+        rule = "label"
+    t = {
+        "id": tid,
+        "name": name,
+        "obj": str(raw.get("obj", "")).strip() or "target",
+        "goal": str(raw.get("goal", "")).strip() or ("检查" + name),
+        "expected": str(raw.get("expected", "")).strip() or "无明显异常",
+        "rule": rule,
+    }
+    if rule in ("label", "lamp", "meter"):
+        t["use_ocr"] = (rule == "label")
+    kws = raw.get("expected_keywords")
+    if isinstance(kws, str):
+        kws = [x.strip() for x in re.split(r"[,，;；\n]+", kws) if x.strip()]
+    if isinstance(kws, list) and kws:
+        t["expected_keywords"] = [str(x).strip() for x in kws if str(x).strip()]
+    for key in ("min", "max"):
+        val = raw.get(key)
+        if val not in (None, ""):
+            try:
+                t[key] = float(val)
+            except Exception:
+                pass
+    prompt = raw.get("prompt")
+    t["prompt"] = str(prompt).strip() if isinstance(prompt, str) and prompt.strip() else default_prompt(t)
+    return t
+
+
 def load_checklist():
     global CHECKLIST, TASKS
     try:
         with open(CHECKLIST_PATH, encoding="utf-8") as f:
             data = json.load(f)
-        tasks = [t for t in data.get("tasks", [])
-                 if isinstance(t, dict) and t.get("id") and t.get("name")]
+        if not isinstance(data, dict):
+            raise ValueError("checklist not object")
+        tasks = []
+        seen = set()
+        for raw in data.get("tasks", []):
+            t = normalize_task(raw)
+            if t and t["id"] not in seen:
+                tasks.append(t)
+                seen.add(t["id"])
         if not tasks:
             raise ValueError("checklist has no tasks")
+        data["tasks"] = tasks
+        data["checklist"] = str(data.get("checklist", "desk-v2"))
+        data["name"] = str(data.get("name", "DriveNexus 巡检计划"))
         CHECKLIST = data
         TASKS = tasks
         print("[checklist] loaded", CHECKLIST.get("checklist"), "tasks=", len(TASKS), flush=True)
     except Exception as e:
         print("[checklist] load failed:", repr(e), flush=True)
-        CHECKLIST = {"checklist": "bench-v1", "name": "DriveNexus 台架现场巡检清单"}
-        TASKS = [{
-            "id": "panel",
-            "name": "电控面板检查",
-            "obj": "panel",
-            "goal": "检查电控面板外观、指示灯与接线状态。",
-            "expected": "未见明显异常",
-            "rule": "panel",
-            "prompt": "请观察图片中的电控面板，只输出JSON：{\"target_visible\":true或false,\"observed\":\"\",\"abnormal_signs\":[],\"ocr\":\"\"}。",
-        }]
+        CHECKLIST = {"checklist": "desk-v2", "name": "DriveNexus 巡检计划",
+                     "tasks": [normalize_task(x) for x in DEFAULT_TASKS]}
+        TASKS = CHECKLIST["tasks"]
 
 
-def load_last_event():
-    try:
-        with open(EVENTS_PATH, encoding="utf-8") as f:
-            lines = [ln for ln in f if ln.strip()]
-        if not lines:
-            return
-        evt = json.loads(lines[-1])
-        if isinstance(evt, dict):
-            ts = evt.get("ts", 0) or 0
-            tstr = time.strftime("%H:%M:%S", time.localtime(ts / 1000.0)) if ts else ""
-            update_state(last_evt=evt, last_source=evt.get("source", ""), last_time=tstr)
-    except FileNotFoundError:
-        pass
-    except Exception as e:
-        print("[events] load last failed:", repr(e), flush=True)
-
-
-def append_history(evt):
-    try:
-        with open(EVENTS_PATH, "a", encoding="utf-8") as f:
-            f.write(json.dumps(evt, ensure_ascii=False) + "\n")
-    except Exception as e:
-        print("[events] append failed:", repr(e), flush=True)
+def save_checklist(data):
+    global CHECKLIST, TASKS
+    if not isinstance(data, dict):
+        raise ValueError("checklist must be an object")
+    raw_tasks = data.get("tasks")
+    if not isinstance(raw_tasks, list):
+        raise ValueError("tasks must be a list")
+    tasks = []
+    seen = set()
+    for raw in raw_tasks[:12]:
+        t = normalize_task(raw)
+        if t and t["id"] not in seen:
+            tasks.append(t)
+            seen.add(t["id"])
+    if not tasks:
+        raise ValueError("checklist needs at least one task")
+    clean = {
+        "checklist": str(data.get("checklist", "custom-v1")).strip() or "custom-v1",
+        "name": str(data.get("name", "上位机自定义巡检计划")).strip() or "上位机自定义巡检计划",
+        "tasks": tasks,
+    }
+    atomic_write_json(CHECKLIST_PATH, clean)
+    CHECKLIST = clean
+    TASKS = tasks
+    print("[checklist] saved", clean["checklist"], "tasks=", len(tasks), flush=True)
+    return clean
 
 
 def load_history():
@@ -181,6 +400,72 @@ def load_history():
         print("[events] read failed:", repr(e), flush=True)
     return events[-500:]
 
+
+def load_recent_records(limit=80):
+    records = []
+    try:
+        with open(EVENTS_PATH, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    evt = json.loads(line)
+                    if isinstance(evt, dict) and evt.get("evt") in ("check", "qa", "patrol"):
+                        records.append(evt)
+                except Exception:
+                    pass
+    except FileNotFoundError:
+        pass
+    except Exception as e:
+        print("[events] read recent failed:", repr(e), flush=True)
+    out = []
+    for evt in records[-max(1, int(limit)):]:
+        out.append(decorate_ack(evt) if evt.get("evt") == "check" else evt)
+    return out
+
+
+def append_history(evt):
+    try:
+        with open(EVENTS_PATH, "a", encoding="utf-8") as f:
+            f.write(json.dumps(evt, ensure_ascii=False) + "\n")
+    except Exception as e:
+        print("[events] append failed:", repr(e), flush=True)
+
+
+def count_pending_ack():
+    events = load_history()
+    with ACK_LOCK:
+        ack_keys = set(ACKS.keys())
+    return sum(1 for e in events if e.get("level") in ("review", "alert")
+               and evt_key(e) not in ack_keys)
+
+
+def refresh_pending_state():
+    try:
+        n = count_pending_ack()
+    except Exception:
+        n = 0
+    update_state(pending_count=n)
+    return n
+
+
+def load_last_event():
+    try:
+        recent = load_recent_records(1)
+        if not recent:
+            return
+        evt = recent[-1]
+        ts = evt.get("ts", 0) or 0
+        tstr = time.strftime("%H:%M:%S", time.localtime(ts / 1000.0)) if ts else ""
+        update_state(last_evt=evt, last_source=evt.get("source", ""), last_time=tstr)
+    except Exception as e:
+        print("[events] load last failed:", repr(e), flush=True)
+
+
+# ---------------------------------------------------------------------------
+# Model calls / capture
+# ---------------------------------------------------------------------------
 
 def call_vlm(prompt, kind="vlm"):
     pb64 = base64.b64encode((prompt or "").encode("utf-8")).decode("ascii")
@@ -250,7 +535,7 @@ def as_bool(v):
     return bool(v)
 
 
-NO_SIGN_RE = re.compile(r"^(无|没有|未见|未发现|未观察到|normal|none|n/a)", re.I)
+NO_SIGN_RE = re.compile(r"^(无|没有|未见|未发现|未观察到|正常|良好|完好|normal|none|n/a|ok)", re.I)
 
 
 def clean_signs(v):
@@ -275,12 +560,8 @@ def has_alert_word(s):
     return any(w.lower() in low for w in ALERT_WORDS)
 
 
-def one_line(s, limit=140):
-    return re.sub(r"\s+", " ", str(s or "")).strip()[:limit]
-
-
 def judge(task, parsed, raw_text, ocr_text=""):
-    rule = task.get("rule", "panel")
+    rule = task.get("rule", "visual")
     task_name = task.get("name", "")
     if parsed is None:
         return {
@@ -303,21 +584,21 @@ def judge(task, parsed, raw_text, ocr_text=""):
         fields["ocr_text"] = text[:1200]
         kws = [str(k) for k in (task.get("expected_keywords") or [])]
         fields["expected_keywords"] = kws
-        if not text:
+        if not text or not re.search(r"[\w\u4e00-\u9fff]", text):
             return {"verdict": "unknown", "level": "review", "ocr": "",
-                    "fields": fields, "note": "未识别到铭牌或丝印文字，需人工复核。"}
+                    "fields": fields, "note": "未识别到有效的铭牌/丝印/界面文字，需人工复核。"}
         low = text.lower()
         if kws:
             hits = [k for k in kws if k.lower() in low]
             if hits:
                 return {"verdict": "match", "level": "normal", "ocr": text[:800],
                         "fields": fields,
-                        "note": "铭牌/丝印 OCR 命中清单关键词（%s）：%s" % ("、".join(hits), one_line(text, 80))}
+                        "note": "OCR 命中预期关键词（%s）：%s" % ("、".join(hits), one_line(text, 80))}
             return {"verdict": "review", "level": "review", "ocr": text[:800],
                     "fields": fields,
-                    "note": "铭牌/丝印 OCR 未命中清单关键词（%s）：%s" % ("、".join(kws), one_line(text, 80))}
+                    "note": "OCR 未命中预期关键词（%s）：%s" % ("、".join(kws), one_line(text, 80))}
         return {"verdict": "review", "level": "review", "ocr": text[:800],
-                "fields": fields, "note": "已提取铭牌文字，未配置关键词基线，需人工复核：" + one_line(text, 80)}
+                "fields": fields, "note": "已提取文字，未配置关键词基线，需人工复核：" + one_line(text, 80)}
 
     if rule == "lamp":
         lamps = parsed.get("lamps")
@@ -362,7 +643,7 @@ def judge(task, parsed, raw_text, ocr_text=""):
         return {"verdict": "review", "level": "review", "ocr": ocr_text[:800],
                 "fields": fields, "note": "已记录读数：%s（未配置阈值基线，需人工复核）" % one_line(reading, 80)}
 
-    # default: panel / wire / joint
+    # default visual rules: board / port / custom
     if tvis is False:
         return {"verdict": "unknown", "level": "review", "ocr": "",
                 "fields": fields, "note": "未识别到目标对象：%s。%s" % (task_name, observed or "")}
@@ -380,9 +661,11 @@ def judge(task, parsed, raw_text, ocr_text=""):
             "note": "未能确认目标对象状态，需人工复核：" + (observed or one_line(raw_text, 120))}
 
 
-def inspect(task):
+def scan_once(task, session_id=""):
+    started = time.time()
+    task = dict(task)
     jpeg = take_photo()
-    kind = "ocr" if task.get("use_ocr") else "vlm"
+    kind = "ocr" if task.get("rule") == "label" else "vlm"
     raw = call_vlm(task.get("prompt", ""), kind=kind)
     if kind == "ocr":
         ocr_text = raw.strip()
@@ -398,9 +681,10 @@ def inspect(task):
         parsed = parse_model_json(raw)
         print("[2] vlm raw:", one_line(raw, 220), flush=True)
     res = judge(task, parsed, raw, ocr_text)
-    evt = {
+    return {
         "evt": "check",
         "deviceId": DEVID,
+        "firmware": FW_VERSION,
         "checklist": CHECKLIST.get("checklist", ""),
         "taskId": task.get("id", ""),
         "taskName": task.get("name", ""),
@@ -412,11 +696,15 @@ def inspect(task):
         "expected": task.get("expected", ""),
         "note": res["note"],
         "model_kind": kind,
-        "ts": int(time.time() * 1000),
+        "sessionId": session_id,
+        "duration_ms": int((time.time() - started) * 1000),
+        "ts": now_ms(),
     }
-    print("[3] result:", evt["verdict"], evt["level"], evt["note"], flush=True)
-    return evt
 
+
+# ---------------------------------------------------------------------------
+# MQTT / outbox / event publishing
+# ---------------------------------------------------------------------------
 
 try:
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
@@ -424,33 +712,350 @@ except AttributeError:
     client = mqtt.Client()
 
 
+def append_outbox(evt):
+    try:
+        with OUTBOX_LOCK:
+            with open(OUTBOX_PATH, "a", encoding="utf-8") as f:
+                f.write(json.dumps(evt, ensure_ascii=False) + "\n")
+    except Exception as e:
+        print("[outbox] append failed:", repr(e), flush=True)
+
+
 def publish_event(evt):
     try:
+        if not STATE.get("connected"):
+            return "mqtt offline"
         info = client.publish(TOPIC_UP, json.dumps(evt, ensure_ascii=False), qos=1)
-        info.wait_for_publish(timeout=10)
+        info.wait_for_publish(timeout=8)
         print("[4] published ->", TOPIC_UP, "evt=", evt.get("evt"),
               "task=", evt.get("taskId", ""), "source=", evt.get("source", ""), flush=True)
-        print(json.dumps(evt, ensure_ascii=False), flush=True)
         return ""
     except Exception as e:
         print("publish failed:", repr(e), flush=True)
         return str(e)[:80]
 
 
-def inspect_worker(source, task):
+def publish_and_store(evt):
+    err = publish_event(evt)
+    if err:
+        append_outbox(evt)
+    return err
+
+
+def publish_fast(evt):
     try:
-        evt = inspect(task)
+        if not STATE.get("connected"):
+            return
+        client.publish(TOPIC_UP, json.dumps(evt, ensure_ascii=False), qos=0)
+    except Exception as e:
+        print("[fast publish] failed:", repr(e), flush=True)
+
+
+def flush_outbox():
+    global LAST_OUTBOX_TRY
+    if not STATE.get("connected"):
+        return
+    if not os.path.exists(OUTBOX_PATH):
+        return
+    with OUTBOX_LOCK:
+        try:
+            with open(OUTBOX_PATH, encoding="utf-8") as f:
+                lines = [ln.strip() for ln in f if ln.strip()]
+        except Exception:
+            return
+        if not lines:
+            try:
+                os.remove(OUTBOX_PATH)
+            except Exception:
+                pass
+            return
+        remaining = []
+        sent = 0
+        for i, line in enumerate(lines):
+            try:
+                evt = json.loads(line)
+                info = client.publish(TOPIC_UP, json.dumps(evt, ensure_ascii=False), qos=1)
+                info.wait_for_publish(timeout=5)
+                sent += 1
+            except Exception as e:
+                remaining.append(line)
+                remaining.extend(lines[i + 1:])
+                print("[outbox] flush stop:", repr(e), flush=True)
+                break
+        try:
+            if remaining:
+                with open(OUTBOX_PATH, "w", encoding="utf-8") as f:
+                    for ln in remaining:
+                        f.write(ln + "\n")
+            else:
+                os.remove(OUTBOX_PATH)
+        except Exception:
+            pass
+    LAST_OUTBOX_TRY = time.time()
+    if sent:
+        print("[outbox] flushed", sent, "events", flush=True)
+
+
+def build_heartbeat():
+    with STATE_LOCK:
+        busy = STATE["busy"]
+        pending = STATE["pending_count"]
+        voice = STATE["voice_enabled"]
+    with SCHED_LOCK:
+        sched = dict(SCHEDULE)
+    return {
+        "evt": "heartbeat",
+        "deviceId": DEVID,
+        "firmware": FW_VERSION,
+        "uptimeSec": int(time.time() - START_TIME),
+        "busy": busy,
+        "checklist": CHECKLIST.get("checklist", ""),
+        "taskCount": len(TASKS),
+        "schedule": sched,
+        "voiceEnabled": voice,
+        "pendingAck": pending,
+        "ts": now_ms(),
+    }
+
+
+def publish_state():
+    with STATE_LOCK:
+        last_evt = copy.deepcopy(STATE.get("last_evt"))
+        voice = STATE["voice_enabled"]
+        pending = STATE["pending_count"]
+    with SCHED_LOCK:
+        sched = dict(SCHEDULE)
+    evt = {
+        "evt": "state",
+        "deviceId": DEVID,
+        "firmware": FW_VERSION,
+        "checklist": CHECKLIST.get("checklist", ""),
+        "name": CHECKLIST.get("name", ""),
+        "tasks": copy.deepcopy(TASKS),
+        "schedule": sched,
+        "voiceEnabled": voice,
+        "pendingAck": pending,
+        "lastEvent": last_evt,
+        "ts": now_ms(),
+    }
+    err = publish_and_store(evt)
+    if err:
+        print("[state] publish failed:", err, flush=True)
+
+
+def publish_history(limit=80):
+    limit = max(1, min(200, int(limit)))
+    events = load_recent_records(limit)
+    evt = {
+        "evt": "history",
+        "deviceId": DEVID,
+        "firmware": FW_VERSION,
+        "count": len(events),
+        "events": events,
+        "ts": now_ms(),
+    }
+    err = publish_and_store(evt)
+    print("[history] sent", len(events), "records", "err=", err, flush=True)
+
+
+def publish_checklist_event():
+    evt = {
+        "evt": "checklist",
+        "deviceId": DEVID,
+        "firmware": FW_VERSION,
+        "checklist": CHECKLIST.get("checklist", ""),
+        "name": CHECKLIST.get("name", ""),
+        "taskCount": len(TASKS),
+        "tasks": copy.deepcopy(TASKS),
+        "ts": now_ms(),
+    }
+    publish_and_store(evt)
+
+
+def publish_schedule_event():
+    with SCHED_LOCK:
+        sched = dict(SCHEDULE)
+    evt = {
+        "evt": "schedule",
+        "deviceId": DEVID,
+        "firmware": FW_VERSION,
+        "enabled": bool(sched["enabled"]),
+        "intervalSec": int(sched["intervalSec"]),
+        "ts": now_ms(),
+    }
+    publish_and_store(evt)
+
+
+def publish_config_event():
+    evt = {
+        "evt": "config",
+        "deviceId": DEVID,
+        "firmware": FW_VERSION,
+        "voiceEnabled": bool(STATE.get("voice_enabled", True)),
+        "ts": now_ms(),
+    }
+    publish_and_store(evt)
+
+
+# ---------------------------------------------------------------------------
+# TTS voice feedback
+# ---------------------------------------------------------------------------
+
+def request_speech(text):
+    global SPEECH_PENDING
+    if not STATE.get("voice_enabled", True):
+        return
+    text = one_line(text, 140)
+    if not text:
+        return
+    with SPEECH_LOCK:
+        SPEECH_PENDING = text
+    SPEECH_EVENT.set()
+
+
+def speech_thread():
+    global SPEECH_PENDING
+    while not STOP.is_set():
+        if not SPEECH_EVENT.wait(0.5):
+            continue
+        SPEECH_EVENT.clear()
+        with SPEECH_LOCK:
+            text = SPEECH_PENDING
+            SPEECH_PENDING = None
+        if not text:
+            continue
+        try:
+            if MAP_APP not in sys.path:
+                sys.path.insert(0, MAP_APP)
+            from map_demos.config import credentials
+            from map_demos.speech import synthesize_wav
+            cred = credentials()
+            synthesize_wav(cred.api_key, text, TTS_PATH, signer=cred.signer)
+            subprocess.run(["aplay", "-q", "-D", "plughw:0,1", TTS_PATH],
+                           timeout=35, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            print("[tts] played:", text[:80], flush=True)
+        except Exception as e:
+            print("[tts] failed:", repr(e)[:200], flush=True)
+
+
+def check_voice_text(evt):
+    name = evt.get("taskName") or evt.get("taskId") or "巡检"
+    level = evt.get("level")
+    if level == "normal":
+        return "%s，正常。" % name
+    if level == "alert":
+        return "告警。%s，%s" % (name, one_line(evt.get("note", ""), 50))
+    return "%s，待复核。" % name
+
+
+# ---------------------------------------------------------------------------
+# Workers
+# ---------------------------------------------------------------------------
+
+def inspect_worker(source, task, speak=True, session_id=""):
+    try:
+        evt = scan_once(task, session_id=session_id)
     except Exception as e:
         print("inspect failed:", repr(e), flush=True)
-        update_state(busy=False, busy_label="", last_error="巡检失败: " + str(e)[:90],
+        update_state(busy=False, busy_label="", progress="",
+                     last_error="巡检失败: " + str(e)[:90],
                      last_time=time.strftime("%H:%M:%S"))
         return
     evt["source"] = source
-    pub_err = publish_event(evt)
+    pub_err = publish_and_store(evt)
     append_history(evt)
-    update_state(busy=False, busy_label="", last_evt=evt, last_source=source,
-                 last_error="", last_time=time.strftime("%H:%M:%S"),
-                 publish_error=pub_err)
+    pending = count_pending_ack()
+    update_state(busy=False, busy_label="", progress="", last_evt=evt,
+                 last_source=source, last_error="", last_time=time.strftime("%H:%M:%S"),
+                 publish_error=pub_err, pending_count=pending)
+    print("[3] result:", evt["verdict"], evt["level"], evt["note"], flush=True)
+    if speak:
+        request_speech(check_voice_text(evt))
+
+
+def inspect_all_worker(source, session_id):
+    tasks = list(TASKS)
+    total = 0
+    counts = {"normal": 0, "review": 0, "alert": 0, "unknown": 0}
+    started = time.time()
+    for idx, task in enumerate(tasks):
+        if STOP.is_set():
+            break
+        with STATE_LOCK:
+            STATE["busy_label"] = "全检 %d/%d · %s" % (idx + 1, len(tasks), task.get("name", ""))
+            STATE["progress"] = "%d/%d" % (idx + 1, len(tasks))
+            STATE["version"] += 1
+        try:
+            evt = scan_once(task, session_id=session_id)
+        except Exception as e:
+            evt = {
+                "evt": "check", "deviceId": DEVID, "firmware": FW_VERSION,
+                "checklist": CHECKLIST.get("checklist", ""),
+                "taskId": task.get("id", ""), "taskName": task.get("name", ""),
+                "obj": task.get("obj", ""), "level": "review", "verdict": "unknown",
+                "ocr": "", "fields": {}, "expected": task.get("expected", ""),
+                "note": "执行异常：" + one_line(str(e), 120), "model_kind": "error",
+                "sessionId": session_id, "duration_ms": 0, "ts": now_ms(),
+            }
+        evt["source"] = source
+        pub_err = publish_and_store(evt)
+        append_history(evt)
+        total += 1
+        lv = evt.get("level", "review")
+        if lv in counts:
+            counts[lv] += 1
+        if evt.get("verdict") == "unknown":
+            counts["unknown"] += 1
+        update_state(last_evt=evt, last_source=source, last_time=time.strftime("%H:%M:%S"),
+                     publish_error=pub_err, pending_count=count_pending_ack())
+        print("[patrol] %d/%d %s -> %s/%s" % (idx + 1, len(tasks), task.get("id"),
+                                              evt.get("verdict"), evt.get("level")), flush=True)
+    duration = int((time.time() - started) * 1000)
+    note = ("全检完成：共 %d 项，正常 %d，待复核 %d，告警 %d，不确定 %d，耗时 %.1f 秒。"
+            % (total, counts["normal"], counts["review"], counts["alert"], counts["unknown"],
+               duration / 1000.0))
+    patrol = {
+        "evt": "patrol", "deviceId": DEVID, "firmware": FW_VERSION,
+        "sessionId": session_id, "checklist": CHECKLIST.get("checklist", ""),
+        "total": total, "normal": counts["normal"], "review": counts["review"],
+        "alert": counts["alert"], "unknown": counts["unknown"],
+        "duration_ms": duration, "note": note, "ts": now_ms(), "source": source,
+    }
+    pub_err = publish_and_store(patrol)
+    append_history(patrol)
+    update_state(busy=False, busy_label="", progress="", last_evt=patrol,
+                 last_source=source, last_error="", last_time=time.strftime("%H:%M:%S"),
+                 publish_error=pub_err, pending_count=count_pending_ack())
+    request_speech("全检完成。共%d项，正常%d项，待复核%d项，告警%d项。"
+                   % (total, counts["normal"], counts["review"], counts["alert"]))
+
+
+def ask_worker(source, question):
+    started = time.time()
+    try:
+        take_photo()
+        prompt = ("你是 DriveNexus 现场多模态助手。请根据图片，用简洁中文回答用户问题。"
+                  "看不清或图片中没有依据时如实说明，不要臆造。\n用户问题：" + question +
+                  "\n只输出回答正文，不要Markdown，不要额外解释。")
+        answer = call_vlm(prompt, kind="vlm").strip()
+        if not answer:
+            raise RuntimeError("empty answer")
+        evt = {
+            "evt": "qa", "deviceId": DEVID, "firmware": FW_VERSION,
+            "question": question, "answer": answer, "source": source,
+            "duration_ms": int((time.time() - started) * 1000), "ts": now_ms(),
+        }
+        pub_err = publish_and_store(evt)
+        append_history(evt)
+        update_state(busy=False, busy_label="", progress="", last_evt=evt,
+                     last_source=source, last_error="", last_time=time.strftime("%H:%M:%S"),
+                     publish_error=pub_err)
+        print("[qa] answer:", one_line(answer, 160), flush=True)
+    except Exception as e:
+        print("ask failed:", repr(e), flush=True)
+        update_state(busy=False, busy_label="", progress="",
+                     last_error="拍照问答失败: " + str(e)[:90],
+                     last_time=time.strftime("%H:%M:%S"))
 
 
 def make_summary():
@@ -460,27 +1065,21 @@ def make_summary():
     a = sum(1 for e in events if e.get("level") == "alert")
     r = sum(1 for e in events if e.get("level") == "review")
     u = sum(1 for e in events if e.get("verdict") == "unknown")
+    pending = count_pending_ack()
     if total == 0:
         note = "本班次尚无巡检记录。"
     else:
         last = events[-1]
-        note = ("共巡检 %d 项：正常 %d，待复核 %d，告警 %d，不确定 %d。最近一次：%s / %s / %s。"
-                % (total, n, r, a, u,
+        note = ("共巡检 %d 项：正常 %d，待复核 %d，告警 %d，不确定 %d；待处置 %d 项。最近一次：%s / %s / %s。"
+                % (total, n, r, a, u, pending,
                    last.get("taskName", "-"),
                    last.get("verdict", "-"),
                    one_line(last.get("note", ""), 60)))
     return {
-        "evt": "summary",
-        "deviceId": DEVID,
+        "evt": "summary", "deviceId": DEVID, "firmware": FW_VERSION,
         "checklist": CHECKLIST.get("checklist", ""),
-        "total": total,
-        "normal": n,
-        "review": r,
-        "alert": a,
-        "unknown": u,
-        "note": note,
-        "summary": note,
-        "ts": int(time.time() * 1000),
+        "total": total, "normal": n, "review": r, "alert": a, "unknown": u,
+        "pendingAck": pending, "note": note, "summary": note, "ts": now_ms(),
     }
 
 
@@ -493,10 +1092,13 @@ def summary_worker(source):
                      last_time=time.strftime("%H:%M:%S"))
         return
     evt["source"] = source
-    pub_err = publish_event(evt)
-    update_state(busy=False, busy_label="", last_evt=evt, last_source=source,
-                 last_error="", last_time=time.strftime("%H:%M:%S"),
+    pub_err = publish_and_store(evt)
+    update_state(busy=False, busy_label="", progress="", last_evt=evt,
+                 last_source=source, last_error="", last_time=time.strftime("%H:%M:%S"),
                  publish_error=pub_err)
+    if evt.get("total", 0) > 0:
+        request_speech("班次小结。共%d项，正常%d项，待复核%d项，告警%d项。"
+                       % (evt["total"], evt["normal"], evt["review"], evt["alert"]))
 
 
 def trigger_inspect(source, task):
@@ -506,11 +1108,50 @@ def trigger_inspect(source, task):
             return False
         STATE["busy"] = True
         STATE["busy_label"] = task.get("name", "")
+        STATE["progress"] = ""
         STATE["last_error"] = ""
         STATE["publish_error"] = ""
         STATE["version"] += 1
     print("[trigger]", source, task.get("id"), task.get("name"), flush=True)
-    threading.Thread(target=inspect_worker, args=(source, task), daemon=True).start()
+    threading.Thread(target=inspect_worker,
+                     args=(source, dict(task), True, "S%d" % int(time.time())),
+                     daemon=True).start()
+    return True
+
+
+def trigger_inspect_all(source):
+    with STATE_LOCK:
+        if STATE["busy"]:
+            print("[ui] busy, ignore inspectAll from", source, flush=True)
+            return False
+        STATE["busy"] = True
+        STATE["busy_label"] = "全检准备"
+        STATE["progress"] = "0/%d" % len(TASKS)
+        STATE["last_error"] = ""
+        STATE["publish_error"] = ""
+        STATE["version"] += 1
+    print("[trigger]", source, "inspectAll", flush=True)
+    threading.Thread(target=inspect_all_worker,
+                     args=(source, "S%d" % int(time.time())), daemon=True).start()
+    return True
+
+
+def trigger_ask(source, question):
+    question = one_line(question, 200)
+    if not question:
+        return False
+    with STATE_LOCK:
+        if STATE["busy"]:
+            print("[ui] busy, ignore ask from", source, flush=True)
+            return False
+        STATE["busy"] = True
+        STATE["busy_label"] = "拍照问答"
+        STATE["progress"] = ""
+        STATE["last_error"] = ""
+        STATE["publish_error"] = ""
+        STATE["version"] += 1
+    print("[trigger]", source, "ask:", question, flush=True)
+    threading.Thread(target=ask_worker, args=(source, question), daemon=True).start()
     return True
 
 
@@ -521,12 +1162,96 @@ def trigger_summary(source):
             return False
         STATE["busy"] = True
         STATE["busy_label"] = "班次巡检小结"
+        STATE["progress"] = ""
         STATE["last_error"] = ""
         STATE["publish_error"] = ""
         STATE["version"] += 1
     print("[trigger]", source, "summary", flush=True)
     threading.Thread(target=summary_worker, args=(source,), daemon=True).start()
     return True
+
+
+# ---------------------------------------------------------------------------
+# Downlink command handlers (main thread)
+# ---------------------------------------------------------------------------
+
+def handle_set_checklist(cmd):
+    try:
+        clean = save_checklist(cmd.get("setChecklist"))
+        with STATE_LOCK:
+            STATE["task_idx"] = 0
+            STATE["last_error"] = ""
+            STATE["version"] += 1
+        publish_checklist_event()
+        print("[downlink] setChecklist ok:", clean["checklist"], len(clean["tasks"]), flush=True)
+    except Exception as e:
+        print("[downlink] setChecklist failed:", repr(e), flush=True)
+        update_state(last_error="下发清单失败: " + str(e)[:80])
+
+
+def handle_set_schedule(cmd):
+    global NEXT_PATROL_AT
+    payload = cmd.get("setSchedule")
+    if not isinstance(payload, dict):
+        payload = {}
+    with SCHED_LOCK:
+        if "enabled" in payload:
+            SCHEDULE["enabled"] = bool(payload.get("enabled"))
+        if "intervalSec" in payload:
+            try:
+                SCHEDULE["intervalSec"] = max(15, min(3600, int(payload.get("intervalSec"))))
+            except Exception:
+                pass
+        save_schedule(dict(SCHEDULE))
+        sched = dict(SCHEDULE)
+    NEXT_PATROL_AT = (time.time() + sched["intervalSec"]) if sched["enabled"] else 0.0
+    update_state(schedule_enabled=sched["enabled"], schedule_interval=sched["intervalSec"])
+    publish_schedule_event()
+    print("[downlink] setSchedule", sched, flush=True)
+
+
+def handle_set_voice(cmd):
+    payload = cmd.get("setVoice")
+    enabled = bool(payload.get("enabled")) if isinstance(payload, dict) else bool(payload)
+    cfg = {"voice": enabled}
+    save_config(cfg)
+    update_state(voice_enabled=enabled)
+    publish_config_event()
+    print("[downlink] setVoice", enabled, flush=True)
+
+
+def handle_ack(cmd):
+    try:
+        event_ts = int(float(cmd.get("eventTs", 0)))
+    except Exception:
+        event_ts = 0
+    task_id = str(cmd.get("taskId", ""))
+    if event_ts <= 0 or not task_id:
+        print("[downlink] bad ack", cmd, flush=True)
+        return
+    disposition = one_line(cmd.get("disposition", "") or "已确认处置", 160)
+    operator = one_line(cmd.get("operator", "") or "Qt 上位机", 60)
+    key = event_key(event_ts, task_id)
+    ack_rec = {
+        "evt": "ack", "deviceId": DEVID, "firmware": FW_VERSION,
+        "taskId": task_id, "eventTs": event_ts, "disposition": disposition,
+        "operator": operator, "ts": now_ms(),
+    }
+    with ACK_LOCK:
+        ACKS[key] = {"disposition": disposition, "operator": operator,
+                     "ackTs": ack_rec["ts"], "eventTs": event_ts, "taskId": task_id}
+        snapshot = dict(ACKS)
+    try:
+        atomic_write_json(ACKS_PATH, snapshot)
+    except Exception as e:
+        print("[acks] save failed:", repr(e), flush=True)
+    append_history(ack_rec)
+    pending = count_pending_ack()
+    ack_rec["pendingAck"] = pending
+    err = publish_and_store(ack_rec)
+    update_state(pending_count=pending, publish_error=err)
+    print("[downlink] ack", key, disposition, "pending=", pending, flush=True)
+    request_speech("已确认处置。")
 
 
 def on_connect(c, userdata, flags, rc, *args):
@@ -554,8 +1279,12 @@ client.on_disconnect = on_disconnect
 client.on_message = on_message
 
 
+# ---------------------------------------------------------------------------
+# Touchscreen UI
+# ---------------------------------------------------------------------------
+
 def init_ui():
-    global screen, touch, canvas, W, H, BTN_Y
+    global screen, touch, canvas, W, H, BTN_Y, BTN_H
     init_colors()
     image.load_font("zh", FONT, size=22)
     image.set_default_font("zh")
@@ -571,7 +1300,8 @@ def init_ui():
         raise last or RuntimeError("display init failed")
     touch = touchscreen.TouchScreen()
     W, H = screen.width(), screen.height()
-    BTN_Y = H - 108
+    BTN_H = 88
+    BTN_Y = H - 118
     canvas = image.Image(W, H, bg=BG)
     print("[ui] display ready", W, "x", H, flush=True)
 
@@ -622,54 +1352,95 @@ def wrap_text(text, max_width, scale, max_lines=4):
     return lines
 
 
+def draw_badge(c, x, y, text, color, w=92, h=30, scale=0.54):
+    c.draw_rect(x, y, w, h, color, thickness=-1)
+    tw = text_w(text, scale)
+    c.draw_string(x + max(2, (w - tw) // 2), y + 5, text, BG, scale=scale)
+
+
 def paint(snap):
-    if screen is None:
+    if screen is None or not TASKS:
         return
-    _, connected, busy, busy_label, task_idx, evt, source, err, last_time, pub_err = snap
-    if not TASKS:
-        return
-    task = TASKS[task_idx] if 0 <= task_idx < len(TASKS) else TASKS[0]
+    (_, connected, busy, busy_label, task_idx, evt, source, err, last_time,
+     pub_err, pending_count, progress, voice_enabled, sched_enabled,
+     sched_interval) = snap
+    task_idx = max(0, min(task_idx, len(TASKS) - 1))
+    task = TASKS[task_idx]
     c = canvas
     c.draw_rect(0, 0, W, H, BG, thickness=-1)
 
-    c.draw_string(18, 8, "PineCAM 现场巡检", FG, scale=0.78)
-    status_text = "MQTT 已连接" if connected else "MQTT 连接中"
-    stw = text_w(status_text, 0.5)
-    sx = W - 18 - stw
-    c.draw_circle(max(12, sx - 13), 24, 5, GREEN if connected else AMBER, thickness=-1)
-    c.draw_string(sx, 12, status_text, FG if connected else SUBTEXT, scale=0.5)
-    c.draw_rect(16, 42, W - 32, 2, BORDER, thickness=-1)
+    # header
+    c.draw_string(16, 6, "PineCAM 现场终端 v2", FG, scale=0.74)
+    status_text = "MQTT 在线" if connected else "MQTT 连接中"
+    stw = text_w(status_text, 0.46)
+    sx = W - 16 - stw
+    c.draw_circle(max(11, sx - 12), 21, 5, GREEN if connected else AMBER, thickness=-1)
+    c.draw_string(sx, 10, status_text, FG if connected else SUBTEXT, scale=0.46)
 
-    # task selector bar (touch to cycle task)
+    sub_left = "清单 %s · 待处置 %d" % (CHECKLIST.get("checklist", "-"), pending_count)
+    c.draw_string(16, 30, fit_text(sub_left, 310, 0.42), RED if pending_count > 0 else SUBTEXT, scale=0.42)
+    sched_txt = ("定时 %ds" % sched_interval) if sched_enabled else "手动"
+    sub_right = "%s · 语音%s" % (sched_txt, "开" if voice_enabled else "关")
+    srw = text_w(sub_right, 0.42)
+    c.draw_string(W - 16 - srw, 30, sub_right, SUBTEXT, scale=0.42)
+    c.draw_rect(16, 44, W - 32, 1, BORDER, thickness=-1)
+
+    # task selector with arrows
     c.draw_rect(16, 48, W - 32, 56, CARD, thickness=-1)
     c.draw_rect(16, 48, W - 32, 56, BORDER if busy else ACCENT, thickness=1)
-    c.draw_string(28, 53, "巡检任务 [%d/%d] · 点按切换" % (task_idx + 1, len(TASKS)), SUBTEXT, scale=0.43)
-    c.draw_string(28, 70, task.get("name", ""), FG, scale=0.7)
-    objtxt = task.get("obj", "")
-    ow = text_w(objtxt, 0.46)
-    c.draw_string(W - 28 - ow, 76, objtxt, SUBTEXT, scale=0.46)
+    for ax, mark in ((16, "<"), (W - 64, ">")):
+        c.draw_rect(ax, 48, 48, 56, MUTED if busy else BORDER, thickness=-1)
+        mw = text_w(mark, 0.92)
+        c.draw_string(ax + (48 - mw) // 2, 59, mark, FG if not busy else SUBTEXT, scale=0.92)
+    c.draw_string(72, 52, "巡检任务 [%d/%d] · 点按箭头切换" % (task_idx + 1, len(TASKS)),
+                  SUBTEXT, scale=0.40)
+    c.draw_string(72, 70, fit_text(task.get("name", ""), W - 220, 0.66), FG, scale=0.66)
+    objtxt = str(task.get("obj", ""))
+    ow = text_w(objtxt, 0.42)
+    c.draw_string(W - 72 - ow, 76, objtxt, SUBTEXT, scale=0.42)
 
+    # result card
     card_y = 110
-    card_h = BTN_Y - 14 - card_y
+    card_h = BTN_Y - 12 - card_y
+    border = RED if (pending_count > 0 and not busy) else (ACCENT if busy else BORDER)
     c.draw_rect(16, card_y, W - 32, card_h, CARD, thickness=-1)
-    c.draw_rect(16, card_y, W - 32, card_h, ACCENT if busy else BORDER, thickness=1)
+    c.draw_rect(16, card_y, W - 32, card_h, border, thickness=1)
 
-    evt_is_summary = bool(evt and evt.get("evt") == "summary")
-    evt_is_check = bool(evt and evt.get("evt") == "check" and evt.get("taskId") == task.get("id"))
+    evt_type = str(evt.get("evt", "")) if isinstance(evt, dict) else ""
+    evt_is_check = evt_type == "check"
+    evt_is_summary = evt_type == "summary" or evt_type == "patrol"
+    evt_is_qa = evt_type == "qa"
 
     if busy:
-        header = "正在执行巡检 · " + busy_label
+        header = "正在执行 · " + busy_label
     elif evt_is_summary:
-        header = "班次巡检小结 · 清单 %s" % evt.get("checklist", CHECKLIST.get("checklist", "-"))
+        header = ("全检完成" if evt_type == "patrol" else "班次巡检小结") + \
+                 " · 清单 %s" % evt.get("checklist", CHECKLIST.get("checklist", "-"))
     elif evt_is_check:
-        header = "最近巡检结果 · 来源 %s %s" % (source, last_time)
+        if evt.get("taskId") == task.get("id"):
+            header = "最近巡检结果 · %s %s" % (source, last_time)
+        else:
+            header = "任务待检 · 最近结果属于 %s" % evt.get("taskName", "其他任务")
+    elif evt_is_qa:
+        header = "拍照问答 · 来源 %s %s" % (source, last_time)
     else:
         header = "待检要求 · 清单 %s" % CHECKLIST.get("checklist", "-")
-    c.draw_string(28, card_y + 10, fit_text(header, W - 56, 0.5), SUBTEXT, scale=0.5)
+    c.draw_string(28, card_y + 8, fit_text(header, W - 170, 0.48), SUBTEXT, scale=0.48)
+    if pending_count > 0:
+        ptext = "待处置 %d" % pending_count
+        pw = max(70, text_w(ptext, 0.44) + 16)
+        c.draw_rect(W - 28 - pw, card_y + 6, pw, 24, RED, thickness=-1)
+        c.draw_string(W - 28 - pw + 8, card_y + 10, ptext, BG, scale=0.44)
+    elif not connected:
+        c.draw_string(W - 112, card_y + 10, "连接中", AMBER, scale=0.44)
+    else:
+        c.draw_string(W - 92, card_y + 10, "在线", GREEN, scale=0.44)
 
     if busy:
-        draw_centered(c, "正在拍照并调用模型…", 168, ACCENT, 1.0)
-        draw_centered(c, busy_label, 226, SUBTEXT, 0.72)
+        draw_centered(c, "正在拍照并调用模型…", card_y + 62, ACCENT, 0.9)
+        draw_centered(c, busy_label, card_y + 118, FG, 0.66)
+        if progress:
+            draw_centered(c, "进度 " + progress, card_y + 166, SUBTEXT, 0.62)
     elif evt_is_summary:
         total = int(evt.get("total") or 0)
         n = int(evt.get("normal") or 0)
@@ -678,85 +1449,112 @@ def paint(snap):
         parts = [("总计", total, FG), ("正常", n, GREEN), ("待复核", r, AMBER), ("告警", a, RED)]
         x = 28
         for label, val, col in parts:
-            c.draw_rect(x, 150, 132, 34, MUTED, thickness=-1)
+            c.draw_rect(x, card_y + 40, 132, 32, MUTED, thickness=-1)
             txt = "%s %s" % (label, val)
-            c.draw_string(x + (132 - text_w(txt, 0.55)) // 2, 157, txt, col, scale=0.55)
+            c.draw_string(x + (132 - text_w(txt, 0.53)) // 2, card_y + 46, txt, col, scale=0.53)
             x += 140
-        lines = wrap_text(evt.get("note") or evt.get("summary") or "", W - 60, 0.72, 4)
-        y = 202
+        lines = wrap_text(evt.get("note") or evt.get("summary") or "", W - 60, 0.64, 4)
+        y = card_y + 86
         for line in lines:
-            c.draw_string(28, y, line, FG, scale=0.72)
-            y += 31
-    elif evt_is_check:
+            c.draw_string(28, y, line, FG, scale=0.64)
+            y += 28
+    elif evt_is_check and evt.get("taskId") == task.get("id"):
         level = str(evt.get("level", "review")).lower()
         label, color = LEVEL_MAP.get(level, ("待复核", AMBER))
-        c.draw_rect(28, 150, 88, 34, color, thickness=-1)
-        lw = text_w(label, 0.56)
-        c.draw_string(28 + (88 - lw) // 2, 157, label, BG, scale=0.56)
+        draw_badge(c, 28, card_y + 42, label, color, 92, 30, 0.54)
         verdict = str(evt.get("verdict", "review")).lower()
         vlabel, vcolor = VERDICT_MAP.get(verdict, ("需关注", AMBER))
-        c.draw_rect(126, 150, 100, 34, vcolor, thickness=-1)
-        vw = text_w(vlabel, 0.54)
-        c.draw_string(126 + (100 - vw) // 2, 157, vlabel, BG, scale=0.54)
+        draw_badge(c, 128, card_y + 42, vlabel, vcolor, 96, 30, 0.52)
         ts = evt.get("ts", 0) or 0
         tstr = time.strftime("%H:%M:%S", time.localtime(ts / 1000.0)) if ts else ""
         if tstr:
-            tw = text_w(tstr, 0.5)
-            c.draw_string(W - 28 - tw, 158, tstr, SUBTEXT, scale=0.5)
-        lines = wrap_text(evt.get("note") or "", W - 60, 0.74, 4)
-        y = 200
+            tw = text_w(tstr, 0.46)
+            c.draw_string(W - 28 - tw, card_y + 48, tstr, SUBTEXT, scale=0.46)
+        ack_note = "已处置" if evt.get("acked") else "待处置"
+        c.draw_string(238, card_y + 49, ack_note, GREEN if evt.get("acked") else AMBER, scale=0.44)
+        lines = wrap_text(evt.get("note") or "", W - 60, 0.66, 3)
+        y = card_y + 86
         for line in lines:
-            c.draw_string(28, y, line, FG, scale=0.74)
-            y += 31
+            c.draw_string(28, y, line, FG, scale=0.66)
+            y += 28
         extra = ""
         if evt.get("ocr"):
             extra = "OCR: " + evt.get("ocr")
         elif evt.get("fields", {}).get("observed"):
             extra = "观察: " + str(evt["fields"]["observed"])
         if extra:
-            c.draw_string(28, card_y + card_h - 25, fit_text(extra, W - 56, 0.47), SUBTEXT, scale=0.47)
+            c.draw_string(28, card_y + card_h - 28, fit_text(extra, W - 56, 0.44), SUBTEXT, scale=0.44)
         if pub_err:
-            c.draw_string(28, card_y + card_h - 26, fit_text("MQTT 回报失败: " + pub_err, W - 56, 0.47), RED, scale=0.47)
+            c.draw_string(28, card_y + card_h - 52, fit_text("MQTT 上报失败，已入待发队列", W - 56, 0.42),
+                          RED, scale=0.42)
+    elif evt_is_qa:
+        q = "问：" + str(evt.get("question", ""))
+        c.draw_string(28, card_y + 44, fit_text(q, W - 56, 0.58), ACCENT, scale=0.58)
+        lines = wrap_text(evt.get("answer", ""), W - 60, 0.62, 5)
+        y = card_y + 82
+        for line in lines:
+            c.draw_string(28, y, line, FG, scale=0.62)
+            y += 27
     else:
         if err:
-            draw_centered(c, "巡检失败", 146, RED, 0.9)
-            lines = wrap_text(err, W - 70, 0.62, 4)
-            y = 194
+            draw_centered(c, "执行失败", card_y + 36, RED, 0.86)
+            lines = wrap_text(err, W - 70, 0.6, 4)
+            y = card_y + 84
             for line in lines:
-                draw_centered(c, line, y, SUBTEXT, 0.62)
-                y += 27
+                draw_centered(c, line, y, SUBTEXT, 0.6)
+                y += 26
         else:
-            lines = wrap_text(task.get("goal", ""), W - 60, 0.72, 4)
-            y = 152
+            goal = task.get("goal", "")
+            if evt_is_check:
+                goal = "%s\n%s" % (task.get("goal", ""), "上次「%s」结果为 %s / %s，可重新巡检。"
+                                   % (evt.get("taskName", "-"), evt.get("verdict", "-"), evt.get("level", "-")))
+            lines = wrap_text(goal, W - 60, 0.66, 5)
+            y = card_y + 44
             for line in lines:
-                c.draw_string(28, y, line, FG, scale=0.72)
-                y += 31
+                c.draw_string(28, y, line, FG, scale=0.66)
+                y += 28
             exp = task.get("expected", "")
             if exp:
-                c.draw_string(28, card_y + card_h - 27,
-                              fit_text("基线: " + exp, W - 56, 0.47), SUBTEXT, scale=0.47)
+                c.draw_string(28, card_y + card_h - 28, fit_text("基线: " + exp, W - 56, 0.44),
+                              SUBTEXT, scale=0.44)
 
-    btn_color = MUTED if busy else ACCENT
-    c.draw_rect(20, BTN_Y, W - 40, 80, btn_color, thickness=-1)
-    btn_label = "巡检中…" if busy else "立即巡检"
-    bw = text_w(btn_label, 1.05)
-    c.draw_string(max(0, (W - bw) // 2), BTN_Y + 23, btn_label, FG, scale=1.05)
+    # bottom buttons
+    left_color = MUTED if busy else ACCENT
+    right_color = MUTED if busy else SECOND
+    c.draw_rect(16, BTN_Y, 296, BTN_H, left_color, thickness=-1)
+    c.draw_rect(328, BTN_Y, 296, BTN_H, right_color, thickness=-1)
+    ltxt = "单项巡检" if not busy else "巡检中…"
+    rtxt = "全检全部" if not busy else "请稍候…"
+    c.draw_string(16 + (296 - text_w(ltxt, 0.92)) // 2, BTN_Y + 26, ltxt, FG, scale=0.92)
+    c.draw_string(328 + (296 - text_w(rtxt, 0.92)) // 2, BTN_Y + 26, rtxt, FG, scale=0.92)
     screen.show(c)
 
 
+# ---------------------------------------------------------------------------
+# Main loop
+# ---------------------------------------------------------------------------
+
 SIM_TAP = "--simulate-tap" in sys.argv
+START_TIME = time.time()
 
 
 def main():
-    global screen, touch
+    global screen, touch, task_idx, NEXT_PATROL_AT
     load_checklist()
-    default_idx = 0
-    for i, t in enumerate(TASKS):
-        if t.get("id") == "panel":
-            default_idx = i
-            break
-    task_idx = default_idx
-    update_state(task_idx=task_idx)
+    cfg = load_config()
+    with STATE_LOCK:
+        STATE["voice_enabled"] = cfg["voice"]
+    with SCHED_LOCK:
+        SCHEDULE.update(load_schedule())
+        sched = dict(SCHEDULE)
+    with STATE_LOCK:
+        STATE["schedule_enabled"] = bool(sched["enabled"])
+        STATE["schedule_interval"] = int(sched["intervalSec"])
+    global ACKS
+    ACKS = load_acks()
+    update_state(pending_count=count_pending_ack())
+    task_idx = 0
+    update_state(task_idx=0)
     load_last_event()
 
     try:
@@ -771,15 +1569,22 @@ def main():
         screen = None
         touch = None
 
+    threading.Thread(target=speech_thread, daemon=True).start()
+
+    if sched["enabled"]:
+        NEXT_PATROL_AT = time.time() + max(5, min(int(sched["intervalSec"]), 15))
+
     client.reconnect_delay_set(min_delay=1, max_delay=5)
     client.connect_async(BROKER, PORT, 60)
     client.loop_start()
-    print("[mqtt] waiting for captureNow on", TOPIC_DOWN, flush=True)
+    print("[mqtt] waiting for commands on", TOPIC_DOWN, "fw", FW_VERSION, flush=True)
 
     last_snap = None
     was_pressed = False
     sim_done = False
     start_t = time.time()
+    was_connected = False
+    last_hb = 0.0
     try:
         while not STOP.is_set():
             try:
@@ -792,6 +1597,30 @@ def main():
                         print("bad json:", e, flush=True)
                         continue
                     if not isinstance(cmd, dict):
+                        continue
+                    if cmd.get("ack") or cmd.get("ackAlert"):
+                        handle_ack(cmd)
+                        continue
+                    if cmd.get("setChecklist") is not None:
+                        handle_set_checklist(cmd)
+                        continue
+                    if cmd.get("setSchedule") is not None:
+                        handle_set_schedule(cmd)
+                        continue
+                    if cmd.get("setVoice") is not None:
+                        handle_set_voice(cmd)
+                        continue
+                    if cmd.get("getState"):
+                        publish_state()
+                        continue
+                    if cmd.get("syncHistory"):
+                        publish_history(cmd.get("limit", 80))
+                        continue
+                    if cmd.get("inspectAll"):
+                        trigger_inspect_all("Qt 上位机")
+                        continue
+                    if cmd.get("ask") is not None:
+                        trigger_ask("Qt 上位机", str(cmd.get("ask", "")))
                         continue
                     if cmd.get("summary"):
                         trigger_summary("Qt 上位机")
@@ -821,10 +1650,40 @@ def main():
                                 task_idx = idx
                                 update_state(task_idx=task_idx)
                             else:
-                                print("[downlink] unknown taskId", tid, "use current", TASKS[task_idx].get("id"), flush=True)
+                                print("[downlink] unknown taskId", tid, "use current",
+                                      TASKS[task_idx].get("id"), flush=True)
                         trigger_inspect("Qt 上位机", TASKS[task_idx])
             except queue.Empty:
                 pass
+
+            # MQTT connection transitions / heartbeat / outbox
+            with STATE_LOCK:
+                connected = bool(STATE["connected"])
+            if connected and not was_connected:
+                was_connected = True
+                print("[mqtt] online -> publish state + flush outbox", flush=True)
+                publish_state()
+                flush_outbox()
+                last_hb = time.time()
+            elif not connected:
+                was_connected = False
+            if connected and time.time() - last_hb >= 10.0:
+                publish_fast(build_heartbeat())
+                last_hb = time.time()
+                if time.time() - LAST_OUTBOX_TRY >= 5.0 and os.path.exists(OUTBOX_PATH):
+                    flush_outbox()
+
+            # scheduled patrol
+            with SCHED_LOCK:
+                sched_enabled = bool(SCHEDULE["enabled"])
+                sched_interval = int(SCHEDULE["intervalSec"])
+            if sched_enabled and time.time() >= NEXT_PATROL_AT:
+                NEXT_PATROL_AT = time.time() + max(15, sched_interval)
+                with STATE_LOCK:
+                    busy_now = STATE["busy"]
+                if not busy_now:
+                    print("[schedule] trigger full patrol", flush=True)
+                    trigger_inspect_all("定时巡检")
 
             if touch is not None:
                 try:
@@ -834,17 +1693,22 @@ def main():
                     x, y, pressed = 0, 0, 0
                 if pressed and not was_pressed:
                     print("[ui] tap x=%s y=%s" % (x, y), flush=True)
-                    if 16 <= x <= W - 16 and 48 <= y <= 104:
-                        with STATE_LOCK:
-                            bz = STATE["busy"]
-                        if bz:
-                            print("[ui] busy, ignore task switch", flush=True)
-                        else:
+                    with STATE_LOCK:
+                        bz = STATE["busy"]
+                    if 48 <= y <= 104 and 16 <= x <= 64:
+                        if not bz:
+                            task_idx = (task_idx - 1) % len(TASKS)
+                            update_state(task_idx=task_idx, last_error="", publish_error="")
+                            print("[ui] task ->", TASKS[task_idx].get("id"), flush=True)
+                    elif 48 <= y <= 104 and W - 64 <= x <= W - 16:
+                        if not bz:
                             task_idx = (task_idx + 1) % len(TASKS)
                             update_state(task_idx=task_idx, last_error="", publish_error="")
-                            print("[ui] task ->", TASKS[task_idx].get("id"), TASKS[task_idx].get("name"), flush=True)
-                    elif 20 <= x <= W - 20 and BTN_Y <= y <= BTN_Y + 80:
+                            print("[ui] task ->", TASKS[task_idx].get("id"), flush=True)
+                    elif BTN_Y <= y <= BTN_Y + BTN_H and 16 <= x <= 312:
                         trigger_inspect("屏幕触摸", TASKS[task_idx])
+                    elif BTN_Y <= y <= BTN_Y + BTN_H and 328 <= x <= 624:
+                        trigger_inspect_all("屏幕触摸")
                     was_pressed = True
                 elif not pressed:
                     was_pressed = False
@@ -852,20 +1716,16 @@ def main():
             if SIM_TAP and not sim_done and time.time() - start_t > 2.5:
                 sim_done = True
                 print("[ui] simulate tap", flush=True)
-                trigger_inspect("屏幕触摸", TASKS[task_idx])
+                trigger_inspect_all("屏幕触摸")
 
             with STATE_LOCK:
                 snap = (
-                    STATE["version"],
-                    STATE["connected"],
-                    STATE["busy"],
-                    STATE["busy_label"],
-                    STATE["task_idx"],
-                    STATE["last_evt"],
-                    STATE["last_source"],
-                    STATE["last_error"],
-                    STATE["last_time"],
-                    STATE["publish_error"],
+                    STATE["version"], STATE["connected"], STATE["busy"],
+                    STATE["busy_label"], STATE["task_idx"], STATE["last_evt"],
+                    STATE["last_source"], STATE["last_error"], STATE["last_time"],
+                    STATE["publish_error"], STATE["pending_count"], STATE["progress"],
+                    STATE["voice_enabled"], STATE["schedule_enabled"],
+                    STATE["schedule_interval"],
                 )
             if screen is not None and snap != last_snap:
                 try:
