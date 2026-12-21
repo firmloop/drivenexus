@@ -1,0 +1,12 @@
+id: pinecam_agent
+name: PineCAM Inspector
+name[zh]: PineCAM 巡检
+version: 2.0.0
+icon: icon.png
+author: DriveNexus
+desc: PineCAM multimodal inspection and operations terminal
+desc[zh]: 松果CAM 现场多模态巡检与运维终端
+files:
+  - app.yaml
+  - main.py
+  - icon.png

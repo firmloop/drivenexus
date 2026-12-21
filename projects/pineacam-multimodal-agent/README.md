@@ -21,7 +21,7 @@
 | OCR 核对 | MiniCPM-OCR 提取文字，匹配任务 `expected_keywords`；`hmi` 任务核对 Qt 界面关键文字 | 已落地 |
 | 本地规则判定与分级 | `verdict ∈ match/review/unknown`、`level ∈ normal/review/alert` 由板端规则给出 | 已落地 |
 | 单项巡检与全检 | 单项 `captureNow(+taskId)`；全检 `inspectAll` 顺序执行全部任务并上报汇总 `patrol` | 已实测 |
-| 640×480 触摸屏 | 顶部任务标题与左右切换箭头、状态/待处置数/进度、最近结果与基线卡片、告警边框、底部「单项巡检」「全检」按钮 | 已实机运行 |
+| 640×480 触摸屏 | 顶部任务标题与左右切换箭头、状态/待处置数/进度、最近结果与基线卡片、告警边框、底部「单项巡检」「全检」「返回主页」按钮 | 已实机运行 |
 | 定时巡检 | `setSchedule` 配置 15~3600 秒周期与启停，持久化到 `/root/pinecam_schedule.json`，到点自动全检 | 已实测 |
 | 拍照问答 | `ask` 拍照后调用 MiniCPM-V 回答现场问题，上行 `qa` 事件并在 Qt 问答记录中保存 | 已实测 |
 | 语音播报（TTS） | VoxCPM 合成 WAV 经板载扬声器播放巡检结果/处置确认；`setVoice` 开关持久化到 `/root/pinecam_config.json` | 已实测 |
@@ -30,7 +30,7 @@
 | 历史同步与持久化 | 板端 `/root/pinecam_events.jsonl` 追加历史；`syncHistory` 向 Qt 回放最近记录；Qt 本地 JSONL 持久化 | 已实测 |
 | MQTT 双向链路 | `PINECAM/UPLoad/<deviceId>` / `PINECAM/DownLoad/<deviceId>`，统一状态、巡检、问答、处置、配置与历史事件族 | 已实机联调 |
 | Qt PineCAM 运维工作台 | 连接/自动重连、设备状态条、单项/全检/班次小结、定时与语音开关、拍照问答、结果卡、巡检记录/异常处置/计划配置/问答记录/通信日志五个页签、HTML 报告导出 | 已重编译并实机联调 |
-| 开机自启 | `pinecam-agent.service`（`enabled`，`Restart=always`，`Conflicts=launcher.service`） | 实测板端重启后自动恢复并回传状态 |
+| 开机入口 | `launcher.service` 开机进入 MaixCAM 多应用主页；主页注册「PineCAM 巡检」图标，点击图标启动 `/root/pinecam_agent.py`，巡检界面「返回主页」退出后自动回到 Launcher | 已实机验证点击启动、MQTT 上线与返回主页 |
 
 ### 尚未实现（后续规划）
 
@@ -67,9 +67,9 @@
 - **模型分工**：MiniCPM-V-4.7-1B 做任务化图像理解与拍照问答，MiniCPM-OCR-1.0 做文字提取，VoxCPM 做 TTS；
 - **规则层**：板端 `judge()` 解析模型 JSON/OCR 文本，统一产出 `verdict`、`level`、`note`、`fields`；关键词告警与阈值比较在本地完成，模型不直接定级；
 - **并发模型**：MQTT 网络线程只入队；主线程处理下行、定时调度、触摸与绘制；采集/模型调用/发布放入后台线程，`busy` 互斥避免重复触发；
-- **屏显**：640×480 界面，左右箭头切换任务，底部「单项巡检」「全检」按钮；任务栏中部禁用点击避免误触；
+- **屏显**：640×480 界面，左右箭头切换任务，底部「单项巡检」「全检」「返回主页」按钮；任务栏中部禁用点击避免误触；点击「返回主页」后应用清理 MQTT/触摸/显示资源并退出，由 Launcher 恢复桌面；
 - **持久化**：`/root/pinecam_events.jsonl`（历史）、`/root/pinecam_acks.json`（处置）、`/root/pinecam_schedule.json`（定时）、`/root/pinecam_config.json`（语音）、`/root/pinecam_outbox.jsonl`（离线补发）、`/root/pinecam_checklist.json`（清单）；
-- **启动方式**：`pinecam-agent.service` 自启；与桌面 `launcher.service` 冲突，服务单元设置 `Conflicts=launcher.service`，开机直接进入巡检面板；
+- **启动方式**：`launcher.service` 开机自启，先进入多应用主页；Launcher 应用 `/maixapp/apps/pinecam_agent/`（`app.yaml` + `main.py` + `icon.png`）注册为「PineCAM 巡检」，点击后由 `main.py` 启动 `/root/pinecam_agent.py`。`pinecam-agent.service` 保留为手动调试 fallback，已 `disabled` 且与 `launcher.service` 冲突，不再开机抢占屏幕；
 - **TLS 说明**：精简系统 CA 证书位于 `/etc/ssl/certs/ca-certificates.crt`，应用启动时设置 `SSL_CERT_FILE` 指向该文件，保证 VoxCPM TTS 调用通过证书校验。
 
 ## 4. 系统架构与对接
@@ -222,27 +222,37 @@
 | [`firmware/pinecam_agent.py`](firmware/pinecam_agent.py) | `/root/pinecam_agent.py`：板端主应用（MQTT + 采集/模型调度 + 规则 + 全检/定时/处置/语音 + 历史/outbox + 触摸屏） |
 | [`firmware/pinecam_vlm.py`](firmware/pinecam_vlm.py) | `/root/pinecam_vlm.py`：模型调用脚本（自定义 base64 提示词；`ocr` 参数切 MiniCPM-OCR） |
 | [`firmware/pinecam_checklist.json`](firmware/pinecam_checklist.json) | `/root/pinecam_checklist.json`：默认巡检清单 `desk-v2` |
-| [`firmware/pinecam-agent.service`](firmware/pinecam-agent.service) | `/etc/systemd/system/pinecam-agent.service`：systemd 自启单元 |
+| [`firmware/pinecam-agent.service`](firmware/pinecam-agent.service) | `/etc/systemd/system/pinecam-agent.service`：手动调试用 fallback 单元（禁用自启，与 launcher 冲突） |
+| [`firmware/launcher_app/`](firmware/launcher_app/) | `/maixapp/apps/pinecam_agent/`：Launcher 应用（`app.yaml`、`main.py`、`icon.png`），主页入口「PineCAM 巡检」 |
 | Qt 侧 `projects/qt-modbus-can-mqtt-client/src/IOTClient/pinecam.h/.cpp` | Qt 上位机 PineCAM 运维工作台（状态、巡检、定时/语音、问答、计划配置、异常处置、报告导出） |
 
 ### 7.2 板端部署步骤
 
 ```bash
-# 1. 停止桌面 launcher（与巡检面板争用显示 VO）并部署文件
-systemctl stop launcher.service
-systemctl disable launcher.service
-# 将 firmware 下三个运行文件放到 /root/，service 放到 /etc/systemd/system/
+# 1. 部署巡检应用本体（板端 /root）
+cp firmware/pinecam_agent.py firmware/pinecam_vlm.py firmware/pinecam_checklist.json /root/
 python3 -m py_compile /root/pinecam_agent.py /root/pinecam_vlm.py
-# 2. 启用并启动
-systemctl daemon-reload
-systemctl enable --now pinecam-agent.service
-journalctl -u pinecam-agent -n 20 --no-pager
-tail -f /root/pinecam_agent.log
+
+# 2. 部署 Launcher 应用并注册到 app.info
+mkdir -p /maixapp/apps/pinecam_agent
+cp firmware/launcher_app/app.yaml firmware/launcher_app/main.py firmware/launcher_app/icon.png /maixapp/apps/pinecam_agent/
+chmod +x /maixapp/apps/pinecam_agent/main.py
+# 在 /maixapp/apps/gen_app_info.py 的 high_priority_apps 中，把 "pinecam_agent" 放到 "settings" 之后
+cd /maixapp/apps && /usr/local/bin/python3 gen_app_info.py /maixapp/apps
+grep -A6 '^\[pinecam_agent\]' /maixapp/apps/app.info
+
+# 3. 开机先进入 Launcher 主页；禁用巡检服务自启（保留为手动 fallback）
+rm -f /maixapp/auto_start.txt
+systemctl disable --now pinecam-agent.service
+systemctl enable --now launcher.service
+systemctl is-enabled launcher.service pinecam-agent.service   # enabled / disabled
+systemctl is-active launcher.service pinecam-agent.service    # active / inactive
 ```
 
-- 服务启动后日志应出现 `[checklist] loaded desk-v2 tasks= 6`、`[ui] display ready 640 x 480`、`[mqtt] connected rc= Success`、`[mqtt] subscribed PINECAM/DownLoad/...`；
-- 注意：`display.Display()` 不能与 `launcher.service` 同时占用显示，必须停用并禁用 launcher；systemd 单元需显式设置 `LD_LIBRARY_PATH=/usr/local/lib:/usr/lib:/opt/lib:/opt/usr/lib:/soc/lib`，否则导入 `maix` 会缺 `libonnxruntime.so.1`；
-- 回桌面环境：`systemctl stop pinecam-agent && systemctl start launcher`。
+- 开机先进入 MaixCAM Launcher 多应用主页；主页可见「PineCAM 巡检」图标，点击图标由 Launcher 启动 `/root/pinecam_agent.py`；
+- 点击图标后日志应出现 `[checklist] loaded desk-v2 tasks= 6`、`[ui] display ready 640 x 480`、`[mqtt] connected rc= Success`、`[mqtt] subscribed PINECAM/DownLoad/...`；点击巡检界面底部「返回主页」应出现 `[ui] return to launcher` 并自动恢复 Launcher；
+- `launcher.service` 与 `pinecam-agent.service` 互斥（`Conflicts=launcher.service`），不要同时运行；需要不经 Launcher 手动调试巡检界面时，先 `systemctl stop launcher.service` 再 `systemctl start pinecam-agent.service`（`Restart=always`，日志 `/root/pinecam_agent.log`），调试完切回 `systemctl stop pinecam-agent && systemctl start launcher`；
+- systemd 单元需显式设置 `LD_LIBRARY_PATH=/usr/local/lib:/usr/lib:/opt/lib:/opt/usr/lib:/soc/lib`（`pinecam-agent.service` 已带），否则导入 `maix` 会缺 `libonnxruntime.so.1`；
 - TTS 依赖 `SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt`（代理启动时已设置），并需板端已绑定 ModelBest 凭证。
 
 ### 7.3 Qt 上位机编译与使用
@@ -258,7 +268,7 @@ tail -f /root/pinecam_agent.log
 
 ## 8. 实测记录与当前边界
 
-- **板端运行**：`pinecam-agent.service` 为 `enabled` + `active`；板端重启后自动恢复显示与 MQTT 连接，并重新上行 `state`/`heartbeat`；
+- **板端运行**：`launcher.service` 为 `enabled` + `active`，`pinecam-agent.service` 为 `disabled` + `inactive`；板端主屏已注册「PineCAM 巡检」图标，实测点击图标可启动巡检界面并建立 MQTT 连接，点击「返回主页」退出后 Launcher 自动恢复；
 - **已通过 MQTT 实机验证**：
   - 连接后自动 `getState` / `syncHistory` / `setTask`，状态条同步固件 2.0.0、计划 `desk-v2`、6 个任务与心跳；
   - 单项巡检（`board`）返回 `normal/match` 并进入 Qt 结果卡与历史；`label` OCR 无文字时返回 `unknown/review` 并进入待处置；

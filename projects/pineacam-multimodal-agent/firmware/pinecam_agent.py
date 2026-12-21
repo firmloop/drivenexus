@@ -1518,15 +1518,19 @@ def paint(snap):
                 c.draw_string(28, card_y + card_h - 28, fit_text("基线: " + exp, W - 56, 0.44),
                               SUBTEXT, scale=0.44)
 
-    # bottom buttons
+    # bottom buttons: single inspect / inspect all / return to launcher
+    btn_w = 197
     left_color = MUTED if busy else ACCENT
     right_color = MUTED if busy else SECOND
-    c.draw_rect(16, BTN_Y, 296, BTN_H, left_color, thickness=-1)
-    c.draw_rect(328, BTN_Y, 296, BTN_H, right_color, thickness=-1)
+    c.draw_rect(16, BTN_Y, btn_w, BTN_H, left_color, thickness=-1)
+    c.draw_rect(221, BTN_Y, btn_w, BTN_H, right_color, thickness=-1)
+    c.draw_rect(426, BTN_Y, btn_w, BTN_H, SECOND, thickness=-1)
     ltxt = "单项巡检" if not busy else "巡检中…"
     rtxt = "全检全部" if not busy else "请稍候…"
-    c.draw_string(16 + (296 - text_w(ltxt, 0.92)) // 2, BTN_Y + 26, ltxt, FG, scale=0.92)
-    c.draw_string(328 + (296 - text_w(rtxt, 0.92)) // 2, BTN_Y + 26, rtxt, FG, scale=0.92)
+    ttxt = "返回主页"
+    c.draw_string(16 + (btn_w - text_w(ltxt, 0.92)) // 2, BTN_Y + 26, ltxt, FG, scale=0.92)
+    c.draw_string(221 + (btn_w - text_w(rtxt, 0.92)) // 2, BTN_Y + 26, rtxt, FG, scale=0.92)
+    c.draw_string(426 + (btn_w - text_w(ttxt, 0.92)) // 2, BTN_Y + 26, ttxt, FG, scale=0.92)
     screen.show(c)
 
 
@@ -1705,10 +1709,13 @@ def main():
                             task_idx = (task_idx + 1) % len(TASKS)
                             update_state(task_idx=task_idx, last_error="", publish_error="")
                             print("[ui] task ->", TASKS[task_idx].get("id"), flush=True)
-                    elif BTN_Y <= y <= BTN_Y + BTN_H and 16 <= x <= 312:
+                    elif BTN_Y <= y <= BTN_Y + BTN_H and 16 <= x <= 213:
                         trigger_inspect("屏幕触摸", TASKS[task_idx])
-                    elif BTN_Y <= y <= BTN_Y + BTN_H and 328 <= x <= 624:
+                    elif BTN_Y <= y <= BTN_Y + BTN_H and 221 <= x <= 418:
                         trigger_inspect_all("屏幕触摸")
+                    elif BTN_Y <= y <= BTN_Y + BTN_H and 426 <= x <= 623:
+                        print("[ui] return to launcher", flush=True)
+                        STOP.set()
                     was_pressed = True
                 elif not pressed:
                     was_pressed = False
