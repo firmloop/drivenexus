@@ -2,7 +2,7 @@
 
 > 所属能力域：**⑤ 边缘智能域**（非实时多模态巡检与运维终端，不接入 L3 EtherCAT 实时控制环）
 
-> **当前状态（仓内固件 2.2.0）**：板端巡检/运维代理、640×480 触摸屏界面、MQTT 双向链路与 Qt PineCAM 运维工作台已在固件 2.0.0 基线上完成实机联调（设备 `maixcam2-943c`）。2.0.1~2.0.3 补齐模型 JSON 容错、画质词过滤、整机误检拦截、低置信度复核、`lamps` 优先与 OCR 占位符回退 VLM；2.1.0 新增固定板卡身份识别规则 `board_profile` 与默认清单首项任务，采集改为 1280×960 并先跳过 10 帧稳定曝光；2.2.0 新增 640×480 实时取景预览（启动默认进入，顶部显示当前任务与在线状态，底部「返回任务」「切换任务」「拍照巡检」三个触摸按钮；返回任务后主界面新增「实时预览」入口，拍照前自动释放预览相机，拍完显示结果卡），用于拍照前调整板卡位置与构图。本地 39 项单测（12 项板卡档案 + 27 项规则）全部通过；2026-12-26 已部署 2.2.0（2.1.0 已备份）并实机验证：预览相机正常开启、预览帧叠加按钮清晰、预览态经 MQTT 触发 `board_profile` 时自动关闭预览并完成拍照与身份识别（真实 STM32F103 V9.2 返回 `match/normal`、`boardId=stm32f103_v92`）。默认清单 `desk-v2` 现有 7 个任务：板卡身份识别、开发板/设备外观、设备标识 OCR、指示灯、接口线束、上位机界面、屏幕/仪表读数；支持单项巡检、全检、定时巡检、拍照问答、语音播报、异常处置闭环、清单下发、心跳/离线补发、历史同步与 HTML 报告导出。
+> **当前状态（仓内固件 2.3.0）**：板端巡检/运维代理、640×480 触摸屏界面、MQTT 双向链路与 Qt PineCAM 运维工作台已在固件 2.0.0 基线上完成实机联调（设备 `maixcam2-943c`）。2.0.1~2.0.3 补齐模型 JSON 容错、画质词过滤、整机误检拦截、低置信度复核、`lamps` 优先与 OCR 占位符回退 VLM；2.1.0 新增固定板卡身份识别规则 `board_profile` 与默认清单首项任务，采集改为 1280×960 并先跳过 10 帧稳定曝光；2.2.0 新增 640×480 实时取景预览（启动默认进入，拍照前自动释放预览相机）；2.3.0 精简板端与 Qt 界面：板端主页只保留任务选择条、精简结果卡与「实时预览 / 全检 / 开始巡检」三个主按钮，配置与辅助操作收进 Qt「设置」页。本地 39 项单测（12 项板卡档案 + 27 项规则）全部通过；2026-12-26 已部署 2.3.0（2.2.0 已备份到 `/root/pinecam_backup_2.2.0_20261226/`）并实机验证：启动进入 640×480 实时取景预览，抓取新主界面/结果卡/预览帧布局清晰，经 MQTT 触发巡检可自动关闭预览、拍照并回传结果；已清空旧巡检历史（备份在板端 `/root/pinecam_events_backup_20261226.jsonl` 与 Qt `pinecam_local_history_backup_20261226.jsonl`）。默认清单 `desk-v2` 现有 7 个任务：板卡身份识别、开发板/设备外观、设备标识 OCR、指示灯、接口线束、上位机界面、屏幕/仪表读数；支持单项巡检、全检、定时巡检、拍照问答、语音播报、异常处置闭环、清单下发、心跳/离线补发、历史同步与 HTML 报告导出。
 
 > **目标收束（2026-12-26）**：DriveNexus 里的松果 CAM 不再走“通用 VLM 自动识别多块板、自动理解原理图/元器件”的叙事——镜头一次只能稳定拍一块板，VLM 也不懂原理图。新目标是**单板视觉核验终端（Golden Board Profile）**：把已有 5 块开发板的参考图、型号丝印、可见检查点和原理图出处预装成固定档案；实际核验时一次拍一块板，先确认板卡身份，再按参考档案里的固定 ROI 做 OCR/灯态/目标存在性检查；VLM 只负责拍照问答和异常描述，不参与正常/异常判定。参考档案见 [`boards/`](boards/)，当前已入仓并部署到板端 `/root/pinecam_boards/`；2.1.0 固件已接入 `board_profile` 身份识别任务并完成真实 STM32F103 实拍验证，2.2.0 新增板端实时画面预览方便拍照前对准板卡。实拍图到参考图的对齐与 ROI 逐点核验尚未实现。
 
@@ -23,15 +23,15 @@
 | OCR 核对 | MiniCPM-OCR 提取文字，匹配任务 `expected_keywords`；`hmi` 任务核对 Qt 界面关键文字 | 已落地 |
 | 本地规则判定与分级 | `verdict ∈ match/review/unknown`、`level ∈ normal/review/alert` 由板端规则给出；`target_visible=false`、低置信度、疑似整机（笔记本等）非目标对象、指示灯未点亮、仪表占位读数均转 `unknown/review` | 已落地并补单测 |
 | 单项巡检与全检 | 单项 `captureNow(+taskId)`；全检 `inspectAll` 顺序执行全部任务并上报汇总 `patrol` | 已实测 |
-| 640×480 触摸屏 | 启动默认进入实时取景预览（顶部任务名/在线状态，底部「返回任务」「切换任务」「拍照巡检」）；任务页含左右切换箭头、状态/待处置数/进度、结果与基线卡片、告警边框及「单项巡检」「全检全部」「实时预览」「返回主页」按钮 | 已实机运行 |
+| 640×480 触摸屏 | 启动默认进入实时取景预览（顶部「实时预览」+ 在线状态，底部「任务页」「切换任务」「拍照巡检」）；任务页为单列布局：顶部品牌/在线/「主页」，任务选择条，结果卡只显示等级、摘要与时间/来源，底部「实时预览」「全检」「开始巡检」三个主按钮；辅助配置与待处置计数收进 Qt 工作台 | 已实机运行 |
 | 定时巡检 | `setSchedule` 配置 15~3600 秒周期与启停，持久化到 `/root/pinecam_schedule.json`，到点自动全检 | 已实测 |
 | 拍照问答 | `ask` 拍照后调用 MiniCPM-V 回答现场问题，上行 `qa` 事件并在 Qt 问答记录中保存 | 已实测 |
 | 语音播报（TTS） | VoxCPM 合成 WAV 经板载扬声器播放巡检结果/处置确认；`setVoice` 开关持久化到 `/root/pinecam_config.json` | 已实测 |
-| 异常处置闭环 | 检查/巡检结果进入 Qt「异常处置」列表；填写处置说明后经 `ack` 上行，板端写入 `/root/pinecam_acks.json` 并按事件键消减待处置数 | 已实测 |
+| 异常处置闭环 | 待复核/告警进入 Qt「待处置」页；填写处置说明后经 `ack` 上行，板端写入 `/root/pinecam_acks.json` 并按事件键消减待处置数 | 已实测 |
 | 心跳 / 状态 / 离线补发 | `heartbeat` 每 10 秒上报；断网事件写入 `/root/pinecam_outbox.jsonl`，恢复后补发；`state` 同步设备与清单状态 | 已落地 |
 | 历史同步与持久化 | 板端 `/root/pinecam_events.jsonl` 追加历史；`syncHistory` 向 Qt 回放最近记录；Qt 本地 JSONL 持久化 | 已实测 |
 | MQTT 双向链路 | `PINECAM/UPLoad/<deviceId>` / `PINECAM/DownLoad/<deviceId>`，统一状态、巡检、问答、处置、配置与历史事件族 | 已实机联调 |
-| Qt PineCAM 运维工作台 | 连接/自动重连、设备状态条、单项/全检/班次小结、定时与语音开关、拍照问答、结果卡、巡检记录/异常处置/计划配置/问答记录/通信日志五个页签、HTML 报告导出 | 已重编译并实机联调 |
+| Qt PineCAM 运维工作台 | 顶部设备状态胶囊（已连接/未连接 + 设备/固件/在线/待处置数），四个页签：巡检主页（任务下拉 + 开始巡检 + 全检全部 + 精简结果卡）、待处置、巡检记录、设置（连接、定时与播报、数据与报告、拍照问答、巡检计划、运行日志）；保留 HTML 报告导出 | 2.3.0 已重编译并实机联调 |
 | 开机入口 | `launcher.service` 开机进入 MaixCAM 多应用主页；主页注册「PineCAM 巡检」图标，点击图标启动 `/root/pinecam_agent.py`，巡检界面「返回主页」退出后自动回到 Launcher | 已实机验证点击启动、MQTT 上线与返回主页 |
 
 ### 尚未实现（后续规划）
@@ -53,7 +53,7 @@
 |---|---|---|
 | 主控 | 爱芯元智 AX630C：2× Cortex-A53 @1.2 GHz + 1× RISC-V E907；NPU 3.2 TOPS @INT8 / 12.8 TOPS @INT4 | 板端预处理；NPU 跑预装 YOLO / Pose 等传统算法 |
 | 摄像头 | 最高 8MP @30fps | 实物、丝印、铭牌、面板画面采集（当前拍照 1280×960 JPEG 到 `/root/shot.jpg`，先丢弃 10 帧等待曝光稳定） |
-| 显示与触摸 | 2.4 英寸 IPS 电容触摸屏，640×480 | 实时取景预览、任务切换、状态/进度、结果卡、基线提示与巡检验证按钮 |
+| 显示与触摸 | 2.4 英寸 IPS 电容触摸屏，640×480 | 实时取景预览、单任务选择、精简结果卡（等级/摘要）与三个主操作按钮 |
 | 音频 | 双麦克风 + 板载功放 + 1W 扬声器 | TTS 播报（经 `aplay` 播放 `/root/pinecam_tts.wav`） |
 | 无线 / 连接 | Wi-Fi 6 + 蓝牙 5.4；USB 2.0 Type-C（Device / Host） | 模型 API 联网调用；MQTT 上报；USB 调试 |
 | 扩展 | PMOD 20 IO：I2C / SPI / UART / ADC / PWM | LED、舵机、传感器与预留总线对接（当前未接入应用） |
@@ -69,7 +69,7 @@
 - **模型分工**：MiniCPM-V-4.7-1B 做任务化图像理解与拍照问答，MiniCPM-OCR-1.0 做文字提取，VoxCPM 做 TTS；
 - **规则层**：板端 `parse_model_json()` 与 `judge()` 解析模型 JSON/OCR 文本，统一产出 `verdict`、`level`、`note`、`fields`；解析器容错修复缺引号/裸键/尾逗号，规则层按任务配置的 `target_terms` / `not_target_terms` 拦截“把笔记本当板卡”的误判，关键词告警与阈值比较在本地完成，模型不直接定级；
 - **并发模型**：MQTT 网络线程只入队；主线程处理下行、定时调度、触摸与绘制；采集/模型调用/发布放入后台线程，`busy` 互斥避免重复触发；
-- **屏显**：640×480 界面，启动默认进入 640×480 实时取景预览，顶部显示当前任务与在线状态，底部「返回任务」「切换任务」「拍照巡检」；返回任务页后可用左右箭头切换任务，底部「单项巡检」「全检全部」「实时预览」「返回主页」按钮；任务栏中部禁用点击避免误触；预览与正式拍照共用摄像头但互斥，进入巡检（含 MQTT 触发）时先关闭预览相机，拍照仍以 1280×960 + 10 帧预热采集；点击「返回主页」后应用清理预览相机、MQTT/触摸/显示资源并退出，由 Launcher 恢复桌面；
+- **屏显**：640×480 界面，启动默认进入 640×480 实时取景预览，顶部只显示「实时预览」+ 在线状态，底部「任务页」「切换任务」「拍照巡检」；任务页为单列布局：顶部品牌 + 在线状态 + 右上角「主页」，任务选择条 + 左右箭头，结果卡只显示等级、摘要与时间/来源，底部「实时预览」「全检」「开始巡检」三个主按钮；预览与正式拍照共用摄像头但互斥，进入巡检（含 MQTT 触发）时先关闭预览相机，拍照仍以 1280×960 + 10 帧预热采集；点击「主页」后应用清理预览相机、MQTT/触摸/显示资源并退出，由 Launcher 恢复桌面；
 - **持久化**：`/root/pinecam_events.jsonl`（历史）、`/root/pinecam_acks.json`（处置）、`/root/pinecam_schedule.json`（定时）、`/root/pinecam_config.json`（语音）、`/root/pinecam_outbox.jsonl`（离线补发）、`/root/pinecam_checklist.json`（清单）；
 - **启动方式**：`launcher.service` 开机自启，先进入多应用主页；Launcher 应用 `/maixapp/apps/pinecam_agent/`（`app.yaml` + `main.py` + `icon.png`）注册为「PineCAM 巡检」，点击后由 `main.py` 启动 `/root/pinecam_agent.py`。`pinecam-agent.service` 保留为手动调试 fallback，已 `disabled` 且与 `launcher.service` 冲突，不再开机抢占屏幕；
 - **TLS 说明**：精简系统 CA 证书位于 `/etc/ssl/certs/ca-certificates.crt`，应用启动时设置 `SSL_CERT_FILE` 指向该文件，保证 VoxCPM TTS 调用通过证书校验。
@@ -132,7 +132,7 @@
 | 实时性 | 非实时巡检，不进 EtherCAT 控制环 | 非实时推理，同样不替代主站实时调度 |
 | 当前状态 | 现场巡检与运维链路已落地并实测 | 备选规划待入，板上系统与部署素材待归集 |
 
-## 5. 通信协议 / 接口（固件 2.2.0）
+## 5. 通信协议 / 接口（固件 2.3.0）
 
 ### 5.1 MQTT 主题
 
@@ -161,7 +161,7 @@
 
 ```json
 {
-  "evt": "check", "deviceId": "maixcam2-943c", "firmware": "2.2.0", "checklist": "desk-v2",
+  "evt": "check", "deviceId": "maixcam2-943c", "firmware": "2.3.0", "checklist": "desk-v2",
   "taskId": "board", "taskName": "开发板/设备外观巡检", "obj": "device",
   "level": "normal", "verdict": "match", "ocr": "",
   "fields": {"observed": "画面中是一块开发板，接口连接正常…", "abnormal_signs": []},
@@ -233,7 +233,7 @@
 
 - 模型只返回观察到的内容；目标不可见（如镜头对着无关物体）时诚实给出 `unknown/review` 与“未识别到目标对象”，不臆造读数或结论；
 - 告警级别 `level` 与核对结论 `verdict` 由板端本地规则给出，不由模型直接判定；
-- 告警事件不自动消失，必须在 Qt「异常处置」填写处置说明并同步到板端，写入 `/root/pinecam_acks.json` 后才从待处置计数中消减。
+- 告警事件不自动消失，必须在 Qt「待处置」填写处置说明并同步到板端，写入 `/root/pinecam_acks.json` 后才从待处置计数中消减。
 
 ## 7. 仓内源码与部署
 
@@ -250,7 +250,7 @@
 | [`firmware/launcher_app/`](firmware/launcher_app/) | `/maixapp/apps/pinecam_agent/`：Launcher 应用（`app.yaml`、`main.py`、`icon.png`），主页入口「PineCAM 巡检」 |
 | [`tests/test_pinecam_rules.py`](tests/test_pinecam_rules.py) | 本地规则层单测（stub `maix`/`paho`，含 `board_profile`，共 26 项，不依赖板端硬件） |
 | [`tests/test_board_profiles.py`](tests/test_board_profiles.py) | 板卡档案校验与身份匹配单测（12 项） |
-| Qt 侧 `projects/qt-modbus-can-mqtt-client/src/IOTClient/pinecam.h/.cpp` | Qt 上位机 PineCAM 运维工作台（状态、巡检、定时/语音、问答、计划配置、异常处置、报告导出） |
+| Qt 侧 `projects/qt-modbus-can-mqtt-client/src/IOTClient/pinecam.h/.cpp` | Qt 上位机 PineCAM 运维工作台（巡检 / 待处置 / 巡检记录 / 设置四页签，状态胶囊、精简结果卡、计划配置、报告导出） |
 
 ### 7.2 板端部署步骤
 
@@ -291,11 +291,11 @@ systemctl is-active launcher.service pinecam-agent.service    # active / inactiv
 
 - 在笔记本 `C:\Users\11694\build-IOTClient` 执行 `build.bat` 生成 `release\IOTClient.exe`；
 - 打开 `PineCAM | 巡检` 页：
-  - 点击「连接 MQTT」，状态条显示设备、固件、计划、语音、心跳、板端/本地待处置、定时、在线状态；
-  - 顶部选择任务 → 「单项巡检」；「全检全部」执行 7 项全检；「班次小结」下发 `summary`；「拍照提问」输入现场问题；「导出报告」生成 HTML 报告到 `pinecam_reports/`；
-  - 「定时巡检」设置周期并启停；「语音播报」复选框切换板端 TTS；
-  - 「巡检记录」查看本地累计与历史；「异常处置」选择待处置项、填写处置说明并「确认处置并同步 CAM」；
-  - 「计划配置」编辑任务后「下发清单到 CAM」，或「从 CAM 同步状态」；「问答记录」查看现场问答；「通信与系统日志」保留原始 MQTT 报文；
+  - 右上角点「连接设备」，状态胶囊显示已连接/重连中/未连接，设备栏只显示设备、固件、在线状态与待处置数；
+  - 「巡检」页：任务下拉选择任务 → 「开始巡检」；「全检全部」执行 7 项全检；结果卡只显示等级大字、简短摘要与任务/时间/来源；
+  - 「待处置」页：查看待复核/告警记录，选中一条填写处置说明后「确认处置」；
+  - 「巡检记录」页：顶部一行累计统计 + 历史表；
+  - 「设置」页：连接设置（MQTT 服务器/端口/上下行主题）、定时与播报（周期、开启定时巡检、语音播报）、数据与报告（班次小结 / 导出报告 / 清空界面）、拍照问答、巡检计划（编辑后下发清单到 CAM）、运行日志（原始 MQTT 报文）；
 - Qt 会自动重连 MQTT，并在启动时加载本地 `pinecam_local_history.jsonl` / `pinecam_acks.json`；「清空界面」只清 Qt 本地显示与缓存，不删除板端 `/root/pinecam_events.jsonl`。
 
 ## 8. 实测记录与当前边界
@@ -304,6 +304,7 @@ systemctl is-active launcher.service pinecam-agent.service    # active / inactiv
 - **2.0.1 规则层修订（2026-12-26）**：`python tests/test_pinecam_rules.py` 16 项全部通过；覆盖真实 `meter` 畸形 JSON 修复与 `scan_once` 集成、笔记本整机/端口误检拦截、低置信度转复核、指示灯绿色未点亮、仪表占位读数、目标不可见、OCR 关键词与读数阈值；`pinecam_agent.py`、`pinecam_checklist.json` 与 `launcher_app/app.yaml` 已同步到 `maixcam2-943c`（2.0.0 已备份），板端启动日志打印 `fw 2.0.1`，Qt 状态条显示固件 2.0.1 在线；对亮屏笔记本执行 `board` 单项巡检返回 `unknown/review`（`target_visible=false`），不再误判为 `normal/match`；
 - **2.0.2 真实板卡规则修订（2026-12-26）**：针对真实 STM32F103 板全检 0 正常/6 待复核暴露的问题，补齐 `abnormal_signs":[]"` 多余引号 JSON 修复、过滤光照/过曝/反光/模糊等纯拍摄画质描述（保留烧焦/破损/松脱等硬件缺陷）、显式 `lamps` 在 `target_visible=false` 时仍按灯态判定、`board` 提示词声明拍摄质量问题不写入异常、`label` 关键词补入 `STM32`/`STM32F103`/`V9.2`、OCR 为空时回退 VLM 提取文字；单测扩充到 20 项并全部通过；
 - **2.0.3 OCR 占位图兜底（已部署并实机复测，2026-12-26）**：实测发现 OCR 模型会返回 `![image]()` 占位符而非空串，2.0.3 先将 Markdown 图片占位符剔除再判断是否为空，并回退 VLM；2.0.3 已部署到 `maixcam2-943c`（2.0.1/2.0.2 均有备份），Qt 状态条显示固件 2.0.3 在线；
+- **2.3.0 界面精简（已部署并实机验证，2026-12-26）**：板端主页重排为单列：顶部品牌/在线状态/右上角「主页」，任务选择条（左右箭头 + 任务名 + `n/m`），结果卡只保留等级色块、摘要（最多 3 行）与时间/来源，底部三个主按钮「实时预览」「全检」「开始巡检」；预览页叠加条缩为「实时预览」+ 在线状态 + 「任务页」「切换任务」「拍照巡检」。模型返回格式异常时不再把原始 JSON 塞进界面，统一显示「识别结果格式异常，需人工复核」（完整原文仍保留在日志与 `fields.raw_excerpt`）。Qt 工作台同步精简为四页签（巡检 / 待处置 / 巡检记录 / 设置），设备栏只显示设备、固件、在线状态与待处置数，结果卡只留等级大字、短摘要和一行元信息。部署前将 2.2.0 备份到 `/root/pinecam_backup_2.2.0_20261226/`；实机验证：启动日志 `[ui] preview camera opened 640x480`，抓取主界面/结果卡/预览帧确认布局，经 Qt 触发巡检返回结果并自动关闭预览；旧历史已备份并清空（板端 `/root/pinecam_events_backup_20261226.jsonl`、Qt `pinecam_local_history_backup_20261226.jsonl`），待处置归零；本地 39 项单测通过；
 - **2.2.0 实时取景预览（已部署并实机验证，2026-12-26）**：`pinecam_agent.py` 增加 640×480 实时预览模式：启动默认在屏幕上实时显示摄像头画面，顶部叠加当前任务与在线状态，底部提供「返回任务」「切换任务」「拍照巡检」三个触摸按钮；任务页底部扩充为「单项巡检」「全检全部」「实时预览」「返回主页」四个按钮。预览相机与 1280×960 正式拍照共用摄像头并以 `PREVIEW_LOCK` + `close_preview_camera()` 互斥，任何巡检触发（触摸或 MQTT/定时）进入 busy 前先释放预览相机；预览打开失败时显示「摄像头预览不可用」并每 2 秒重试。部署前已将 2.1.0 备份到 `/root/pinecam_backup_2.1.0_20261226/`。实机验证：服务启动日志输出 `[ui] preview camera opened 640x480`，抓取预览帧与主界面帧核对叠加文字/按钮布局清晰、画面为真实开发板；在预览状态下经 MQTT 触发 `board_profile`，日志出现 `[ui] preview off while busy`，随后 1280×960 拍照成功并在 6.7 秒返回 `match/normal`、`boardId=stm32f103_v92`，证明预览与正式采集的相机切换正常；本地 39 项单测（12 + 27，含预览相机先关闭再拍照的回归用例）全部通过；
 - **2.1.0 单板身份识别接入（已部署并通过 MQTT 实机触发，2026-12-26）**：`pinecam_agent.py` 增加 `board_profile` 规则与 `load_board_profiles_cached()`，采集改为 `camera.Camera(1280, 960)` + `skip_frames(10)`；默认清单 `desk-v2` 新增首项 `board_profile`（共 7 任务），`launcher_app/app.yaml` 同步 2.1.0；38 项本地单测通过（含两项新增模型 JSON 容错：真实 `board` 日志出现 `OLED 显示 "Modbus Control"、...` 的值内未转义双引号，新增 `_escape_inner_quotes` 按 JSON 结构边界只转义字符串内部引号；真实 `board` 日志还出现模型输出过长在 `ocr` 字段中途截断，新增 `_close_truncated_json`，仅在 `observed`/`abnormal_signs` 已存在时才闭合字符串和括号做兜底解析）；部署前已备份 2.0.3 到 `/root/pinecam_backup_2.0.3_20261226/`。实测日志 `[checklist] loaded desk-v2 tasks= 7`，MQTT 下发 `{"setTask":"board_profile","captureNow":true}` 后 6.2 秒返回 `match/normal`、`boardId=stm32f103_v92`（OCR 命中 `STM32F103`、`V9.2`），板端 TTS 播报“板卡身份识别（固定参考档案），正常。”；结果注明“只完成身份匹配，ROI 实拍核验尚未对齐”；补上模型 JSON 值内引号/输出截断容错后再次经 MQTT 触发 `board`，3.6 秒返回 `match/normal`（VLM 描述“一张 blue PCB 开发板…外观完整无严重破损”，OCR 读到 `STM32F103 V9.2`），说明 1280×960 采集下既有外观任务也可正常解析；
 - **真实 STM32F103 V9.2 开发板全检实测（2.0.3，2026-12-26 16:49:45~16:50:05）**：`board` 正常/核对一致（OCR `STM32F103 V9.2`，`abnormal_signs=[]`）；`label` 正常/核对一致（OCR 命中 `STM32`、`STM32F103`、`V9.2`）；`lamp` 正常/核对一致（绿色指示灯正常）；`port` 待复核/不确定（未接线缆，画面仅单块电路板）；`hmi` 待复核/需关注（摄像头未对准 Qt 上位机界面，OCR 读到板卡丝印而非 `PineCAM`/`巡检`）；`meter` 待复核/不确定（板载屏幕未点亮）。全检共 6 项：正常 3、待复核 3、告警 0、不确定 2，耗时 23.2 秒；

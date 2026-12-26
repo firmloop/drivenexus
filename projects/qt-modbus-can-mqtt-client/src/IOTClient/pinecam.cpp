@@ -1,4 +1,4 @@
-﻿#include "pinecam.h"
+#include "pinecam.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -6,8 +6,10 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QFrame>
 #include <QFileInfo>
 #include <QGridLayout>
+#include <QGroupBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QJsonDocument>
@@ -16,6 +18,7 @@
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QTabWidget>
@@ -48,171 +51,129 @@ void PineCAM::initUi()
 {
     setObjectName("PineCAM");
     setStyleSheet(
-        "QPushButton { background:#2b5c94; color:#ffffff; border:none; border-radius:4px; padding:5px 10px; }"
-        "QPushButton:hover { background:#3a73b5; }"
-        "QPushButton:disabled { background:#3b4654; color:#9aa6b5; }"
-        "QLineEdit, QComboBox, QSpinBox, QPlainTextEdit { background:#18212f; color:#f4f9ff; border:1px solid #2d3c50; border-radius:3px; padding:3px 5px; }"
-        "QTableWidget { background:#18212f; color:#f4f9ff; gridline-color:#2d3c50; selection-background-color:#2b5c94; font-size:12px; }"
-        "QHeaderView::section { background:#243044; color:#d7e0ec; padding:4px; border:1px solid #2d3c50; font-size:12px; }"
-        "QTabWidget::pane { border:1px solid #2d3c50; }"
-        "QTabBar::tab { background:#1d2838; color:#b9c6d8; padding:5px 10px; }"
-        "QTabBar::tab:selected { background:#2b5c94; color:#ffffff; }"
+        "QWidget#PineCAM { background:#0f1723; }"
         "QLabel { color:#e6edf5; }"
-        "QCheckBox { color:#e6edf5; }");
+        "QPushButton { background:#243247; color:#e8f0fa; border:1px solid #33465f; border-radius:6px; padding:7px 12px; }"
+        "QPushButton:hover { background:#2d4059; }"
+        "QPushButton:pressed { background:#1d2a3c; }"
+        "QPushButton:disabled { background:#1b2534; color:#6b7c93; border-color:#243247; }"
+        "QPushButton#primaryButton { background:#1f9d7a; border:none; color:#ffffff; font-weight:bold; padding:9px 18px; }"
+        "QPushButton#primaryButton:hover { background:#25ad88; }"
+        "QLineEdit, QComboBox, QSpinBox, QPlainTextEdit { background:#131d2b; color:#f4f9ff; border:1px solid #2a3a50; border-radius:5px; padding:4px 6px; }"
+        "QTableWidget { background:#131d2b; color:#f4f9ff; gridline-color:#223247; selection-background-color:#244b75; font-size:12px; border:1px solid #223247; border-radius:4px; }"
+        "QHeaderView::section { background:#1a2637; color:#aebfd4; padding:5px; border:1px solid #223247; font-size:12px; }"
+        "QTabWidget::pane { border:none; top:-1px; }"
+        "QTabBar { qproperty-drawBase: 0; background:transparent; }"
+        "QTabBar::tab { background:transparent; color:#8fa3bd; padding:8px 14px; margin-right:4px; border-bottom:2px solid transparent; }"
+        "QTabBar::tab:selected { color:#ffffff; font-weight:bold; border-bottom:2px solid #1f9d7a; }"
+        "QGroupBox { border:1px solid #223247; border-radius:6px; margin-top:12px; padding:12px 10px 10px 10px; color:#dce7f5; }"
+        "QGroupBox::title { subcontrol-origin: margin; left:10px; padding:0 4px; }"
+        "QCheckBox { color:#e6edf5; }"
+        "QScrollArea { border:none; background:transparent; }");
 
-    auto *mainLayout = new QVBoxLayout(this);
-    mainLayout->setContentsMargins(16, 10, 16, 10);
-    mainLayout->setSpacing(6);
+    auto *root = new QVBoxLayout(this);
+    root->setContentsMargins(18, 14, 18, 12);
+    root->setSpacing(10);
 
-    auto *titleLabel = new QLabel("PineCAM 松果 CAM 多模态巡检与运维终端", this);
-    titleLabel->setStyleSheet("font-size:19px; font-weight:bold; color:#e8f0fa;");
-    mainLayout->addWidget(titleLabel);
-
-    auto *subLabel = new QLabel(
-        "板端计划巡检 + Qt 运维工作台：单项巡检 / 全检 / 拍照问答 / 定时巡检 / 语音播报 / 异常处置 / 清单下发 / 汇报导出。"
-        "默认聚焦可直接演示的设备丝印、板卡、指示灯、端口与屏幕画面；后续可一键下发台架清单。", this);
-    subLabel->setWordWrap(true);
-    subLabel->setStyleSheet("color:#9fb0c5;");
-    mainLayout->addWidget(subLabel);
-
-    auto *connGrid = new QGridLayout();
-    connGrid->setHorizontalSpacing(8);
-    connGrid->setVerticalSpacing(4);
-    editServer = new QLineEdit(this);
-    editPort = new QLineEdit(this);
-    editUpload = new QLineEdit(this);
-    editDownload = new QLineEdit(this);
-    editServer->setText("broker.emqx.io");
-    editPort->setText("1883");
-    editUpload->setText("PINECAM/UPLoad/maixcam2-943c");
-    editDownload->setText("PINECAM/DownLoad/maixcam2-943c");
-    editPort->setMaximumWidth(90);
-    connGrid->addWidget(new QLabel("MQTT 服务器", this), 0, 0);
-    connGrid->addWidget(editServer, 0, 1);
-    connGrid->addWidget(new QLabel("端口", this), 0, 2);
-    connGrid->addWidget(editPort, 0, 3);
-    connGrid->addWidget(new QLabel("上行主题", this), 1, 0);
-    connGrid->addWidget(editUpload, 1, 1);
-    connGrid->addWidget(new QLabel("下行主题", this), 1, 2);
-    connGrid->addWidget(editDownload, 1, 3);
-    editUpload->setToolTip("板端→Qt 上行主题（Qt 订阅）");
-    editDownload->setToolTip("Qt→板端 下行主题（Qt 发布）");
-    editServer->setToolTip("MQTT Broker 地址");
-    editPort->setToolTip("MQTT Broker 端口");
-    connGrid->setColumnStretch(1, 1);
-    connGrid->setColumnStretch(3, 1);
-    mainLayout->addLayout(connGrid);
-
-    // actions row 1: task selection + inspection
-    auto *row1 = new QHBoxLayout();
-    row1->setSpacing(6);
-    row1->addWidget(new QLabel("巡检任务", this));
-    comboTask = new QComboBox(this);
-    comboTask->setMinimumWidth(210);
-    comboTask->setSizeAdjustPolicy(QComboBox::AdjustToContents);
-    row1->addWidget(comboTask, 2);
-    btnCapture = new QPushButton("单项巡检", this);
-    btnInspectAll = new QPushButton("全检全部", this);
-    btnSummary = new QPushButton("班次小结", this);
-    btnClear = new QPushButton("清空界面", this);
-    row1->addWidget(btnCapture);
-    row1->addWidget(btnInspectAll);
-    row1->addWidget(btnSummary);
-    row1->addWidget(btnClear);
-    row1->addStretch(1);
-    mainLayout->addLayout(row1);
-
-    // actions row 2: ask + schedule + voice + export
-    auto *row2 = new QHBoxLayout();
-    row2->setSpacing(6);
-    row2->addWidget(new QLabel("拍照问答", this));
-    editAsk = new QLineEdit(this);
-    editAsk->setPlaceholderText("例如：画面里这块板卡有哪些接口？丝印写了什么？");
-    row2->addWidget(editAsk, 3);
-    btnAsk = new QPushButton("拍照提问", this);
-    row2->addWidget(btnAsk);
-    row2->addSpacing(10);
-    spinInterval = new QSpinBox(this);
-    spinInterval->setRange(15, 3600);
-    spinInterval->setValue(60);
-    spinInterval->setSuffix(" 秒");
-    spinInterval->setMinimumWidth(95);
-    row2->addWidget(new QLabel("定时周期", this));
-    row2->addWidget(spinInterval);
-    btnSchedule = new QPushButton("开启定时巡检", this);
-    row2->addWidget(btnSchedule);
-    chkVoice = new QCheckBox("语音播报", this);
-    chkVoice->setChecked(true);
-    row2->addWidget(chkVoice);
-    btnExport = new QPushButton("导出报告", this);
-    row2->addWidget(btnExport);
-    mainLayout->addLayout(row2);
-
-    // connection + status
-    auto *row3 = new QHBoxLayout();
-    row3->setSpacing(8);
-    btnConnect = new QPushButton("连接 MQTT", this);
+    // ---------- header ----------
+    auto *head = new QHBoxLayout();
+    head->setSpacing(10);
+    auto *titleBox = new QVBoxLayout();
+    titleBox->setSpacing(1);
+    auto *titleLabel = new QLabel("PineCAM 巡检", this);
+    titleLabel->setStyleSheet("font-size:21px; font-weight:700; color:#f4f9ff;");
+    auto *subLabel = new QLabel("单板视觉核验 · 拍照巡检 · 异常处置", this);
+    subLabel->setStyleSheet("font-size:12px; color:#7f93ad;");
+    titleBox->addWidget(titleLabel);
+    titleBox->addWidget(subLabel);
+    head->addLayout(titleBox);
+    head->addStretch(1);
+    labelState = new QLabel("未连接", this);
+    labelState->setStyleSheet("background:#1a2637; color:#f5b041; border:1px solid #2a3a50; border-radius:11px; padding:4px 10px; font-size:12px;");
+    head->addWidget(labelState);
+    btnConnect = new QPushButton("连接设备", this);
     btnConnect->setCheckable(true);
-    row3->addWidget(btnConnect);
-    labelState = new QLabel("MQTT 未连接", this);
-    labelState->setStyleSheet("color:#f5b041;");
-    row3->addWidget(labelState);
-    row3->addStretch(1);
-    mainLayout->addLayout(row3);
+    btnConnect->setMinimumWidth(96);
+    head->addWidget(btnConnect);
+    root->addLayout(head);
 
     labelDevice = new QLabel(this);
-    labelDevice->setWordWrap(true);
-    labelDevice->setStyleSheet("background:#18212f; border:1px solid #2d3c50; border-radius:4px; padding:5px 8px; color:#d7e0ec;");
-    mainLayout->addWidget(labelDevice);
+    labelDevice->setTextFormat(Qt::RichText);
+    labelDevice->setStyleSheet("color:#93a8c3; font-size:12px; padding:0 2px;");
+    root->addWidget(labelDevice);
 
-    labelStats = new QLabel(this);
-    labelStats->setTextFormat(Qt::RichText);
-    labelStats->setStyleSheet("color:#d7e0ec; padding:2px 0;");
-    mainLayout->addWidget(labelStats);
+    // ---------- main tabs ----------
+    resultTabs = new QTabWidget(this);
+    resultTabs->setDocumentMode(true);
+    resultTabs->setMinimumHeight(260);
 
-    // result card
-    auto *resultCard = new QWidget(this);
-    resultCard->setStyleSheet("QWidget { background:#18212f; border:1px solid #2d3c50; border-radius:5px; } QLabel { border:none; background:transparent; }");
+    // ===== Tab 1: 巡检 =====
+    auto *homeTab = new QWidget(resultTabs);
+    auto *homeLayout = new QVBoxLayout(homeTab);
+    homeLayout->setContentsMargins(0, 12, 0, 0);
+    homeLayout->setSpacing(12);
+
+    auto *actionCard = new QWidget(homeTab);
+    actionCard->setObjectName("actionCard");
+    actionCard->setStyleSheet("QWidget#actionCard { background:#141f2f; border:1px solid #223247; border-radius:8px; } QLabel { border:none; background:transparent; }");
+    auto *actLayout = new QVBoxLayout(actionCard);
+    actLayout->setContentsMargins(14, 12, 14, 12);
+    actLayout->setSpacing(8);
+    auto *taskRow = new QHBoxLayout();
+    taskRow->setSpacing(8);
+    auto *taskLbl = new QLabel("巡检任务", actionCard);
+    taskLbl->setStyleSheet("color:#8fa3bd; font-size:13px;");
+    comboTask = new QComboBox(actionCard);
+    comboTask->setMinimumHeight(36);
+    comboTask->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    taskRow->addWidget(taskLbl);
+    taskRow->addWidget(comboTask, 1);
+    btnCapture = new QPushButton("开始巡检", actionCard);
+    btnCapture->setObjectName("primaryButton");
+    btnCapture->setMinimumHeight(38);
+    btnCapture->setMinimumWidth(120);
+    btnInspectAll = new QPushButton("全检全部", actionCard);
+    btnInspectAll->setMinimumHeight(38);
+    taskRow->addWidget(btnCapture);
+    taskRow->addWidget(btnInspectAll);
+    actLayout->addLayout(taskRow);
+    homeLayout->addWidget(actionCard);
+
+    auto *resultCard = new QWidget(homeTab);
+    resultCard->setObjectName("resultCard");
+    resultCard->setStyleSheet("QWidget#resultCard { background:#141f2f; border:1px solid #223247; border-radius:8px; } QLabel { border:none; background:transparent; }");
     auto *resultLayout = new QVBoxLayout(resultCard);
-    resultLayout->setContentsMargins(12, 8, 12, 8);
-    resultLayout->setSpacing(4);
-    labelLevel = new QLabel("等待巡检结果", resultCard);
-    labelLevel->setStyleSheet("font-size:19px; font-weight:bold; color:#e8f0fa;");
-    labelNote = new QLabel("连接 MQTT 后即可下发单项巡检、全检或拍照问答。", resultCard);
+    resultLayout->setContentsMargins(16, 14, 16, 14);
+    resultLayout->setSpacing(6);
+    auto *resultTitle = new QLabel("最新结果", resultCard);
+    resultTitle->setStyleSheet("font-size:12px; color:#7f93ad;");
+    resultLayout->addWidget(resultTitle);
+    resultLayout->addStretch(1);
+    labelLevel = new QLabel("等待巡检", resultCard);
+    labelLevel->setStyleSheet("font-size:24px; font-weight:700; color:#e8f0fa;");
+    labelNote = new QLabel("选择任务后点击「开始巡检」，结果会显示在这里。", resultCard);
     labelNote->setWordWrap(true);
-    labelNote->setStyleSheet("font-size:14px; color:#f4f9ff;");
+    labelNote->setStyleSheet("font-size:14px; color:#dbe6f4;");
     labelDetail = new QLabel("", resultCard);
     labelDetail->setWordWrap(true);
-    labelDetail->setStyleSheet("color:#9fb0c5;");
-    labelDetail->setMaximumHeight(58);
+    labelDetail->setStyleSheet("font-size:12px; color:#8195af;");
+    labelDetail->setMaximumHeight(54);
     resultLayout->addWidget(labelLevel);
     resultLayout->addWidget(labelNote);
     resultLayout->addWidget(labelDetail);
-    mainLayout->addWidget(resultCard);
+    resultLayout->addStretch(1);
+    homeLayout->addWidget(resultCard, 1);
+    resultTabs->addTab(homeTab, "巡检");
 
-    // result tabs
-    resultTabs = new QTabWidget(this);
-    resultTabs->setMinimumHeight(205);
-
-    historyTable = new QTableWidget(0, 7, resultTabs);
-    historyTable->setHorizontalHeaderLabels({"时间", "任务", "级别", "判定", "来源", "处置", "说明"});
-    historyTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    historyTable->setSelectionBehavior(QAbstractItemView::SelectRows);
-    historyTable->setSelectionMode(QAbstractItemView::SingleSelection);
-    historyTable->verticalHeader()->setVisible(false);
-    historyTable->horizontalHeader()->setStretchLastSection(true);
-    historyTable->setColumnWidth(0, 82);
-    historyTable->setColumnWidth(1, 140);
-    historyTable->setColumnWidth(2, 56);
-    historyTable->setColumnWidth(3, 70);
-    historyTable->setColumnWidth(4, 66);
-    historyTable->setColumnWidth(5, 56);
-    resultTabs->addTab(historyTable, "巡检记录");
-
+    // ===== Tab 2: 待处置 =====
     auto *alertTab = new QWidget(resultTabs);
     auto *alertLayout = new QVBoxLayout(alertTab);
-    alertLayout->setContentsMargins(0, 0, 0, 0);
-    alertLayout->setSpacing(4);
+    alertLayout->setContentsMargins(0, 12, 0, 0);
+    alertLayout->setSpacing(8);
+    auto *alertHint = new QLabel("待复核或告警记录集中在这里；选择一条，填写处置说明后确认。", alertTab);
+    alertHint->setStyleSheet("color:#8195af; font-size:12px;");
+    alertHint->setWordWrap(true);
+    alertLayout->addWidget(alertHint);
     alertTable = new QTableWidget(0, 6, alertTab);
     alertTable->setHorizontalHeaderLabels({"时间", "任务", "级别", "判定", "状态", "处置说明"});
     alertTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -221,74 +182,201 @@ void PineCAM::initUi()
     alertTable->verticalHeader()->setVisible(false);
     alertTable->horizontalHeader()->setStretchLastSection(true);
     alertTable->setColumnWidth(0, 84);
-    alertTable->setColumnWidth(1, 140);
-    alertTable->setColumnWidth(2, 58);
-    alertTable->setColumnWidth(3, 68);
-    alertTable->setColumnWidth(4, 60);
+    alertTable->setColumnWidth(1, 150);
+    alertTable->setColumnWidth(2, 68);
+    alertTable->setColumnWidth(3, 78);
+    alertTable->setColumnWidth(4, 68);
     alertLayout->addWidget(alertTable, 1);
     auto *ackRow = new QHBoxLayout();
+    ackRow->setSpacing(8);
     ackRow->addWidget(new QLabel("处置说明", alertTab));
     editDisposition = new QLineEdit(alertTab);
-    editDisposition->setPlaceholderText("填写复核 / 处置结论，例如：已重新紧固端子并复测");
+    editDisposition->setPlaceholderText("例如：已重新插紧排线并复测正常");
     ackRow->addWidget(editDisposition, 1);
-    btnAck = new QPushButton("确认处置并同步 CAM", alertTab);
+    btnAck = new QPushButton("确认处置", alertTab);
     ackRow->addWidget(btnAck);
     alertLayout->addLayout(ackRow);
-    resultTabs->addTab(alertTab, "异常处置");
+    resultTabs->addTab(alertTab, "待处置");
 
-    auto *configTab = new QWidget(resultTabs);
-    auto *configLayout = new QVBoxLayout(configTab);
-    configLayout->setContentsMargins(0, 0, 0, 0);
-    configLayout->setSpacing(4);
-    configTable = new QTableWidget(0, 9, configTab);
-    configTable->setHorizontalHeaderLabels({"任务ID", "名称", "对象", "规则", "目标描述", "基线", "关键词(逗号分隔)", "下限", "上限"});
-    configTable->verticalHeader()->setVisible(false);
-    configTable->horizontalHeader()->setStretchLastSection(true);
-    configTable->setColumnWidth(0, 66);
-    configTable->setColumnWidth(1, 130);
-    configTable->setColumnWidth(2, 62);
-    configTable->setColumnWidth(3, 62);
-    configTable->setColumnWidth(4, 210);
-    configTable->setColumnWidth(5, 160);
-    configTable->setColumnWidth(6, 170);
-    configTable->setColumnWidth(7, 48);
-    configTable->setColumnWidth(8, 48);
-    configLayout->addWidget(configTable, 1);
-    auto *configHint = new QLabel(
-        "规则支持 visual（外观）/ label（OCR）/ lamp（灯态）/ meter（读数阈值）。关键词只用于 label 规则；上下限只用于 meter 规则。"
-        "可删改/添加任务，点击“下发清单到 CAM”后板端与 Qt 同步生效。", configTab);
-    configHint->setWordWrap(true);
-    configHint->setStyleSheet("color:#9fb0c5;");
-    configLayout->addWidget(configHint);
-    auto *cfgRow = new QHBoxLayout();
-    btnSyncCfg = new QPushButton("从 CAM 同步状态", configTab);
-    btnPushCfg = new QPushButton("下发清单到 CAM", configTab);
-    btnAddTask = new QPushButton("添加任务", configTab);
-    btnDelTask = new QPushButton("删除选中", configTab);
-    cfgRow->addWidget(btnSyncCfg);
-    cfgRow->addWidget(btnPushCfg);
-    cfgRow->addWidget(btnAddTask);
-    cfgRow->addWidget(btnDelTask);
-    cfgRow->addStretch(1);
-    configLayout->addLayout(cfgRow);
-    resultTabs->addTab(configTab, "计划配置");
+    // ===== Tab 3: 巡检记录 =====
+    auto *historyTab = new QWidget(resultTabs);
+    auto *histLayout = new QVBoxLayout(historyTab);
+    histLayout->setContentsMargins(0, 12, 0, 0);
+    histLayout->setSpacing(6);
+    labelStats = new QLabel(this);
+    labelStats->setTextFormat(Qt::RichText);
+    labelStats->setStyleSheet("color:#93a8c3; font-size:12px; padding:0 2px;");
+    histLayout->addWidget(labelStats);
+    historyTable = new QTableWidget(0, 7, historyTab);
+    historyTable->setHorizontalHeaderLabels({"时间", "任务", "级别", "判定", "来源", "处置", "说明"});
+    historyTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    historyTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+    historyTable->setSelectionMode(QAbstractItemView::SingleSelection);
+    historyTable->verticalHeader()->setVisible(false);
+    historyTable->horizontalHeader()->setStretchLastSection(true);
+    historyTable->setColumnWidth(0, 82);
+    historyTable->setColumnWidth(1, 150);
+    historyTable->setColumnWidth(2, 64);
+    historyTable->setColumnWidth(3, 78);
+    historyTable->setColumnWidth(4, 76);
+    historyTable->setColumnWidth(5, 64);
+    histLayout->addWidget(historyTable, 1);
+    resultTabs->addTab(historyTab, "巡检记录");
 
-    qaTable = new QTableWidget(0, 3, resultTabs);
+    // ===== Tab 4: 设置 =====
+    auto *settingsTab = new QWidget(resultTabs);
+    auto *settingsOuter = new QVBoxLayout(settingsTab);
+    settingsOuter->setContentsMargins(0, 12, 0, 0);
+    auto *scroll = new QScrollArea(settingsTab);
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    auto *settingsBody = new QWidget(scroll);
+    settingsBody->setObjectName("settingsBody");
+    settingsBody->setStyleSheet("QWidget#settingsBody { background:transparent; }");
+    auto *settingsLayout = new QVBoxLayout(settingsBody);
+    settingsLayout->setContentsMargins(0, 0, 8, 0);
+    settingsLayout->setSpacing(10);
+
+    auto *connGroup = new QGroupBox("连接设置", settingsBody);
+    auto *connGrid = new QGridLayout(connGroup);
+    connGrid->setContentsMargins(12, 16, 12, 10);
+    connGrid->setHorizontalSpacing(8);
+    connGrid->setVerticalSpacing(6);
+    editServer = new QLineEdit(connGroup);
+    editPort = new QLineEdit(connGroup);
+    editUpload = new QLineEdit(connGroup);
+    editDownload = new QLineEdit(connGroup);
+    editServer->setText("broker.emqx.io");
+    editPort->setText("1883");
+    editUpload->setText("PINECAM/UPLoad/maixcam2-943c");
+    editDownload->setText("PINECAM/DownLoad/maixcam2-943c");
+    editPort->setMaximumWidth(90);
+    connGrid->addWidget(new QLabel("MQTT 服务器", connGroup), 0, 0);
+    connGrid->addWidget(editServer, 0, 1);
+    connGrid->addWidget(new QLabel("端口", connGroup), 0, 2);
+    connGrid->addWidget(editPort, 0, 3);
+    connGrid->addWidget(new QLabel("上行主题", connGroup), 1, 0);
+    connGrid->addWidget(editUpload, 1, 1);
+    connGrid->addWidget(new QLabel("下行主题", connGroup), 1, 2);
+    connGrid->addWidget(editDownload, 1, 3);
+    connGrid->setColumnStretch(1, 1);
+    connGrid->setColumnStretch(3, 1);
+    settingsLayout->addWidget(connGroup);
+
+    auto *runGroup = new QGroupBox("定时与播报", settingsBody);
+    auto *runRow = new QHBoxLayout(runGroup);
+    runRow->setContentsMargins(12, 16, 12, 10);
+    runRow->setSpacing(8);
+    spinInterval = new QSpinBox(runGroup);
+    spinInterval->setRange(15, 3600);
+    spinInterval->setValue(60);
+    spinInterval->setSuffix(" 秒");
+    spinInterval->setMinimumWidth(95);
+    btnSchedule = new QPushButton("开启定时巡检", runGroup);
+    chkVoice = new QCheckBox("语音播报", runGroup);
+    chkVoice->setChecked(true);
+    runRow->addWidget(new QLabel("全检周期", runGroup));
+    runRow->addWidget(spinInterval);
+    runRow->addWidget(btnSchedule);
+    runRow->addSpacing(6);
+    runRow->addWidget(chkVoice);
+    runRow->addStretch(1);
+    settingsLayout->addWidget(runGroup);
+
+    auto *dataGroup = new QGroupBox("数据与报告", settingsBody);
+    auto *dataRow = new QHBoxLayout(dataGroup);
+    dataRow->setContentsMargins(12, 16, 12, 10);
+    dataRow->setSpacing(8);
+    btnSummary = new QPushButton("班次小结", dataGroup);
+    btnExport = new QPushButton("导出报告", dataGroup);
+    btnClear = new QPushButton("清空界面", dataGroup);
+    dataRow->addWidget(btnSummary);
+    dataRow->addWidget(btnExport);
+    dataRow->addWidget(btnClear);
+    auto *clearHint = new QLabel("清空只影响界面显示，不删除板端历史。", dataGroup);
+    clearHint->setStyleSheet("color:#7f93ad; font-size:12px;");
+    dataRow->addWidget(clearHint, 1);
+    settingsLayout->addWidget(dataGroup);
+
+    auto *qaGroup = new QGroupBox("拍照问答", settingsBody);
+    auto *qaLayout = new QVBoxLayout(qaGroup);
+    qaLayout->setContentsMargins(12, 16, 12, 10);
+    qaLayout->setSpacing(8);
+    auto *askRow = new QHBoxLayout();
+    askRow->setSpacing(8);
+    editAsk = new QLineEdit(qaGroup);
+    editAsk->setPlaceholderText("例如：这块板卡上有哪些接口？");
+    btnAsk = new QPushButton("拍照提问", qaGroup);
+    askRow->addWidget(editAsk, 1);
+    askRow->addWidget(btnAsk);
+    qaLayout->addLayout(askRow);
+    qaTable = new QTableWidget(0, 3, qaGroup);
     qaTable->setHorizontalHeaderLabels({"时间", "问题", "回答"});
     qaTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
     qaTable->setSelectionBehavior(QAbstractItemView::SelectRows);
     qaTable->verticalHeader()->setVisible(false);
     qaTable->horizontalHeader()->setStretchLastSection(true);
     qaTable->setColumnWidth(0, 70);
-    qaTable->setColumnWidth(1, 260);
-    resultTabs->addTab(qaTable, "问答记录");
+    qaTable->setColumnWidth(1, 220);
+    qaTable->setMinimumHeight(110);
+    qaTable->setMaximumHeight(150);
+    qaLayout->addWidget(qaTable);
+    settingsLayout->addWidget(qaGroup);
 
-    logView = new QPlainTextEdit(resultTabs);
+    auto *configGroup = new QGroupBox("巡检计划", settingsBody);
+    auto *configLayout = new QVBoxLayout(configGroup);
+    configLayout->setContentsMargins(12, 16, 12, 10);
+    configLayout->setSpacing(8);
+    configTable = new QTableWidget(0, 9, configGroup);
+    configTable->setHorizontalHeaderLabels({"任务ID", "名称", "对象", "规则", "目标描述", "基线", "关键词(逗号分隔)", "下限", "上限"});
+    configTable->verticalHeader()->setVisible(false);
+    configTable->horizontalHeader()->setStretchLastSection(true);
+    configTable->setColumnWidth(0, 96);
+    configTable->setColumnWidth(1, 130);
+    configTable->setColumnWidth(2, 62);
+    configTable->setColumnWidth(3, 76);
+    configTable->setColumnWidth(4, 210);
+    configTable->setColumnWidth(5, 160);
+    configTable->setColumnWidth(6, 170);
+    configTable->setColumnWidth(7, 48);
+    configTable->setColumnWidth(8, 48);
+    configTable->setMinimumHeight(150);
+    configLayout->addWidget(configTable);
+    auto *configHint = new QLabel("规则：visual 外观 / label OCR / lamp 灯态 / meter 读数。修改后点「下发清单到 CAM」生效。", configGroup);
+    configHint->setWordWrap(true);
+    configHint->setStyleSheet("color:#7f93ad; font-size:12px;");
+    configLayout->addWidget(configHint);
+    auto *cfgRow = new QHBoxLayout();
+    cfgRow->setSpacing(8);
+    btnSyncCfg = new QPushButton("从 CAM 同步", configGroup);
+    btnPushCfg = new QPushButton("下发清单到 CAM", configGroup);
+    btnAddTask = new QPushButton("添加任务", configGroup);
+    btnDelTask = new QPushButton("删除选中", configGroup);
+    cfgRow->addWidget(btnSyncCfg);
+    cfgRow->addWidget(btnPushCfg);
+    cfgRow->addWidget(btnAddTask);
+    cfgRow->addWidget(btnDelTask);
+    cfgRow->addStretch(1);
+    configLayout->addLayout(cfgRow);
+    settingsLayout->addWidget(configGroup);
+
+    auto *logGroup = new QGroupBox("运行日志", settingsBody);
+    auto *logLayout = new QVBoxLayout(logGroup);
+    logLayout->setContentsMargins(12, 16, 12, 10);
+    logView = new QPlainTextEdit(logGroup);
     logView->setReadOnly(true);
     logView->setMaximumBlockCount(500);
-    resultTabs->addTab(logView, "通信与系统日志");
+    logView->setMinimumHeight(90);
+    logView->setMaximumHeight(130);
+    logLayout->addWidget(logView);
+    settingsLayout->addWidget(logGroup);
+    settingsLayout->addStretch(1);
 
-    mainLayout->addWidget(resultTabs, 1);
+    scroll->setWidget(settingsBody);
+    settingsOuter->addWidget(scroll);
+    resultTabs->addTab(settingsTab, "设置");
+
+    root->addWidget(resultTabs, 1);
 
     mqttclient = new QMqttClient(this);
 
@@ -342,7 +430,7 @@ void PineCAM::initUi()
     }
     updateStatsLabel();
     updateDeviceLabel();
-    appendLog("PineCAM 工作台已就绪。板端固件 v2 支持：状态/心跳、动态清单、全检、定时、拍照问答、语音播报、异常处置、历史同步。");
+    appendLog("PineCAM 工作台已就绪。");
 }
 
 QString PineCAM::dataDir() const
@@ -524,9 +612,9 @@ void PineCAM::resetLocalView()
     seenQaKeys.clear();
     statTotal = statNormal = statReview = statAlert = statUnknown = 0;
     lastResultTs = 0;
-    labelLevel->setText("等待巡检结果");
-    labelLevel->setStyleSheet("font-size:19px; font-weight:bold; color:#e8f0fa;");
-    labelNote->setText("界面已清空（板端历史与本地缓存文件未删除，重启或同步后会重新加载）。");
+    labelLevel->setText("等待巡检");
+    labelLevel->setStyleSheet("font-size:24px; font-weight:700; color:#e8f0fa;");
+    labelNote->setText("界面已清空；本地缓存和板端历史不会被删除，重启后会重新加载。");
     labelDetail->clear();
     updateStatsLabel();
     appendLog("已清空当前界面显示；未删除本地 JSONL / 处置缓存与板端历史。");
@@ -534,19 +622,18 @@ void PineCAM::resetLocalView()
 
 void PineCAM::updateStatsLabel()
 {
-    labelStats->setText(
-        QString("<span style='color:#58a6ff;'>累计巡检 %1</span> ｜ "
-                "<span style='color:#2ecc71;'>正常 %2</span> ｜ "
-                "<span style='color:#f5b041;'>待复核 %3</span> ｜ "
-                "<span style='color:#e1555f;'>告警 %4</span> ｜ "
-                "<span style='color:#9aa6b5;'>不确定 %5</span> ｜ "
-                "<span style='color:#f5b041;'>本地待处置 %6</span>")
-            .arg(statTotal)
-            .arg(statNormal)
-            .arg(statReview)
-            .arg(statAlert)
-            .arg(statUnknown)
-            .arg(localPendingAck()));
+    const int pending = localPendingAck();
+    if (labelStats) {
+        labelStats->setText(
+            QString("累计巡检 %1 ｜ 正常 %2 ｜ 待复核 %3 ｜ 告警 %4")
+                .arg(statTotal)
+                .arg(statNormal)
+                .arg(statReview)
+                .arg(statAlert));
+    }
+    if (resultTabs && resultTabs->count() > 1) {
+        resultTabs->setTabText(1, pending > 0 ? QString("待处置 (%1)").arg(pending) : QString("待处置"));
+    }
 }
 
 int PineCAM::localPendingAck() const
@@ -563,25 +650,15 @@ int PineCAM::localPendingAck() const
 void PineCAM::updateDeviceLabel()
 {
     if (!labelDevice) return;
-    QString state = deviceOnline
-        ? "<span style='color:#2ecc71;'>在线</span>"
-        : "<span style='color:#f5b041;'>离线 / 等待心跳</span>";
-    const QString hb = lastRxMs > 0
-        ? QDateTime::fromMSecsSinceEpoch(lastRxMs).toString("HH:mm:ss")
-        : "-";
-    const QString sched = boardScheduleEnabled
-        ? QString("定时 %1 秒").arg(boardScheduleInterval)
-        : QString("手动");
-    QString text = QString("设备 %1 ｜ 固件 %2 ｜ 计划 %3 %4 ｜ 语音 %5 ｜ 心跳 %6 ｜ 板端待处置 %7 ｜ 本地待处置 %8")
-                       .arg(deviceId.toHtmlEscaped(),
-                            firmware.toHtmlEscaped(),
-                            checklistName.toHtmlEscaped(),
-                            checklistTitle.toHtmlEscaped(),
-                            boardVoice ? "开" : "关",
-                            hb,
-                            QString::number(boardPendingAck),
-                            QString::number(localPendingAck()));
-    text += QString(" ｜ %1 ｜ ").arg(sched) + state;
+    const QString state = deviceOnline
+        ? "<span style='color:#2ecc71;'>● 在线</span>"
+        : "<span style='color:#f5b041;'>● 离线</span>";
+    const int pending = localPendingAck();
+    QString text = QString("设备 %1 · 固件 %2 · %3")
+                       .arg(deviceId.toHtmlEscaped(), firmware.toHtmlEscaped(), state);
+    if (pending > 0) {
+        text += QString(" · <span style='color:#f5b041;'>待处置 %1</span>").arg(pending);
+    }
     labelDevice->setText(text);
 }
 
@@ -737,6 +814,10 @@ void PineCAM::applyCheckEvent(const QJsonObject &obj, bool fromHistory)
         if (!loadingLocal) saveAckStore();
     }
 
+    const QString timeStr = ts > 0
+        ? QDateTime::fromMSecsSinceEpoch(ts).toString("HH:mm:ss")
+        : QString("-");
+
     if (!seenEvents.contains(key)) {
         seenEvents.insert(key);
         appendLocalLine(obj);
@@ -745,9 +826,6 @@ void PineCAM::applyCheckEvent(const QJsonObject &obj, bool fromHistory)
         else if (level == "alert") ++statAlert;
         else ++statReview;
         if (verdict == "unknown") ++statUnknown;
-        const QString timeStr = ts > 0
-            ? QDateTime::fromMSecsSinceEpoch(ts).toString("HH:mm:ss")
-            : QString("-");
         const QString ackText = (level == "normal") ? QString("-") : (acked ? QString("已处置") : QString("待处置"));
         addHistoryRow(obj, timeStr, taskName, levelLabel(level), verdictLabel(verdict),
                       source, note, ackText, key);
@@ -762,20 +840,19 @@ void PineCAM::applyCheckEvent(const QJsonObject &obj, bool fromHistory)
 
     if (ts >= lastResultTs) {
         lastResultTs = ts;
-        labelLevel->setText(QString("巡检结果：%1 / %2（%3）")
-                                .arg(levelLabel(level), verdictLabel(verdict), taskName));
-        labelLevel->setStyleSheet(QString("font-size:19px; font-weight:bold; color:%1;").arg(levelColor(level)));
-        QString noteText = note;
-        if (acked && level != "normal") noteText += QString(" ｜ 已处置：%1").arg(disp.isEmpty() ? "已确认处置" : disp);
-        labelNote->setText(noteText);
-        QString detail;
-        const QString ocr = obj.value("ocr").toString();
-        if (!ocr.isEmpty()) detail += "OCR: " + ocr + "\n";
-        QString fieldsText = formatFields(obj.value("fields").toObject());
-        if (!fieldsText.isEmpty()) detail += "字段: " + fieldsText + "\n";
-        const QString expected = obj.value("expected").toString();
-        if (!expected.isEmpty()) detail += "基线: " + expected;
-        labelDetail->setText(detail.trimmed());
+        labelLevel->setText(levelLabel(level));
+        labelLevel->setStyleSheet(QString("font-size:24px; font-weight:700; color:%1;").arg(levelColor(level)));
+        QString shortNote = note;
+        if (shortNote.contains("模型未返回合法结构化结果")) {
+            shortNote = "识别结果格式异常，已转入人工复核";
+        } else if (shortNote.size() > 90) {
+            shortNote = shortNote.left(90) + "…";
+        }
+        labelNote->setText(shortNote.isEmpty() ? QString("巡检完成") : shortNote);
+        QString meta = QString("%1 · %2").arg(taskName, timeStr);
+        if (!source.isEmpty()) meta += " · " + source;
+        if (acked && level != "normal") meta += " · 已处置";
+        labelDetail->setText(meta);
     }
 }
 
@@ -784,15 +861,13 @@ void PineCAM::applySummaryEvent(const QJsonObject &obj)
     const qint64 ts = obj.value("ts").toVariant().toLongLong();
     lastResultTs = qMax(lastResultTs, ts);
     labelLevel->setText("班次巡检小结");
-    labelLevel->setStyleSheet("font-size:19px; font-weight:bold; color:#58a6ff;");
+    labelLevel->setStyleSheet("font-size:24px; font-weight:700; color:#58a6ff;");
     labelNote->setText(obj.value("note").toString(obj.value("summary").toString()));
-    labelDetail->setText(QString("巡检总数 %1 ｜ 正常 %2 ｜ 待复核 %3 ｜ 告警 %4 ｜ 不确定 %5 ｜ 待处置 %6")
+    labelDetail->setText(QString("共 %1 项 · 正常 %2 · 待复核 %3 · 告警 %4")
                              .arg(obj.value("total").toInt())
                              .arg(obj.value("normal").toInt())
                              .arg(obj.value("review").toInt())
-                             .arg(obj.value("alert").toInt())
-                             .arg(obj.value("unknown").toInt())
-                             .arg(obj.value("pendingAck").toInt()));
+                             .arg(obj.value("alert").toInt()));
 }
 
 void PineCAM::applyPatrolEvent(const QJsonObject &obj)
@@ -803,16 +878,15 @@ void PineCAM::applyPatrolEvent(const QJsonObject &obj)
     const int review = obj.value("review").toInt();
     const QString color = alert > 0 ? "#e1555f" : (review > 0 ? "#f5b041" : "#2ecc71");
     labelLevel->setText("全检完成");
-    labelLevel->setStyleSheet(QString("font-size:19px; font-weight:bold; color:%1;").arg(color));
+    labelLevel->setStyleSheet(QString("font-size:24px; font-weight:700; color:%1;").arg(color));
     labelNote->setText(obj.value("note").toString());
-    labelDetail->setText(QString("总数 %1 ｜ 正常 %2 ｜ 待复核 %3 ｜ 告警 %4 ｜ 不确定 %5 ｜ 耗时 %6 ms ｜ 来源 %7")
+    const double sec = obj.value("duration_ms").toDouble() / 1000.0;
+    labelDetail->setText(QString("共 %1 项 · 正常 %2 · 待复核 %3 · 告警 %4 · 用时 %5 秒")
                              .arg(obj.value("total").toInt())
                              .arg(obj.value("normal").toInt())
                              .arg(obj.value("review").toInt())
                              .arg(obj.value("alert").toInt())
-                             .arg(obj.value("unknown").toInt())
-                             .arg(obj.value("duration_ms").toInt())
-                             .arg(obj.value("source").toString()));
+                             .arg(sec, 0, 'f', 1));
 }
 
 void PineCAM::applyQaEvent(const QJsonObject &obj, bool fromHistory)
@@ -835,11 +909,12 @@ void PineCAM::applyQaEvent(const QJsonObject &obj, bool fromHistory)
     if (ts >= lastResultTs) {
         lastResultTs = ts;
         labelLevel->setText("拍照问答");
-        labelLevel->setStyleSheet("font-size:19px; font-weight:bold; color:#58a6ff;");
+        labelLevel->setStyleSheet("font-size:24px; font-weight:700; color:#58a6ff;");
         labelNote->setText("问：" + question + "\n答：" + answer);
-        labelDetail->setText(QString("来源 %1 ｜ 耗时 %2 ms ｜ 模型基于当前镜头画面回答")
+        const double sec = obj.value("duration_ms").toDouble() / 1000.0;
+        labelDetail->setText(QString("%1 · 用时 %2 秒")
                                  .arg(obj.value("source").toString())
-                                 .arg(obj.value("duration_ms").toInt()));
+                                 .arg(sec, 0, 'f', 1));
     }
 }
 
@@ -945,6 +1020,7 @@ void PineCAM::applyAckEvent(const QJsonObject &obj)
     saveAckStore();
     if (obj.contains("pendingAck")) boardPendingAck = obj.value("pendingAck").toInt();
     updateAckRows(key, disposition);
+    updateStatsLabel();
     appendLog(QString("处置已同步：%1（%2）").arg(disposition, taskId));
 }
 
@@ -968,12 +1044,12 @@ void PineCAM::applyGenericEvent(const QJsonObject &obj)
 void PineCAM::mqtt_stateChanged_slot(QMqttClient::ClientState state)
 {
     if (state == QMqttClient::Connected) {
-        labelState->setText("MQTT 已连接");
-        labelState->setStyleSheet("color:#2ecc71;");
+        labelState->setText("已连接");
+        labelState->setStyleSheet("background:#123227; color:#2ecc71; border:1px solid #1d4d39; border-radius:11px; padding:4px 10px; font-size:12px;");
         {
             QSignalBlocker block(btnConnect);
             btnConnect->setChecked(true);
-            btnConnect->setText("断开 MQTT");
+            btnConnect->setText("断开");
         }
         appendLog("MQTT 已连接，订阅上行主题...");
         set.beginGroup("PineCAM");
@@ -1003,26 +1079,26 @@ void PineCAM::mqtt_stateChanged_slot(QMqttClient::ClientState state)
     } else if (state == QMqttClient::Disconnected) {
         deviceOnline = false;
         if (wantConnected) {
-            labelState->setText("MQTT 已断开，自动重连中...");
-            labelState->setStyleSheet("color:#f5b041;");
+            labelState->setText("重连中…");
+            labelState->setStyleSheet("background:#332818; color:#f5b041; border:1px solid #4a3a20; border-radius:11px; padding:4px 10px; font-size:12px;");
             {
                 QSignalBlocker block(btnConnect);
                 btnConnect->setChecked(true);
-                btnConnect->setText("断开 MQTT");
+                btnConnect->setText("断开");
             }
         } else {
-            labelState->setText("MQTT 未连接");
-            labelState->setStyleSheet("color:#f5b041;");
+            labelState->setText("未连接");
+            labelState->setStyleSheet("background:#332818; color:#f5b041; border:1px solid #4a3a20; border-radius:11px; padding:4px 10px; font-size:12px;");
             {
                 QSignalBlocker block(btnConnect);
                 btnConnect->setChecked(false);
-                btnConnect->setText("连接 MQTT");
+                btnConnect->setText("连接设备");
             }
         }
         updateDeviceLabel();
     } else {
-        labelState->setText("MQTT 连接中...");
-        labelState->setStyleSheet("color:#f5b041;");
+        labelState->setText("连接中…");
+        labelState->setStyleSheet("background:#1a2637; color:#8fa3bd; border:1px solid #2a3a50; border-radius:11px; padding:4px 10px; font-size:12px;");
     }
 }
 
@@ -1084,10 +1160,10 @@ void PineCAM::on_pushButton_capture_clicked()
     cmd["captureNow"] = true;
     cmd["taskId"] = tid;
     if (!sendJson(cmd, "单项巡检 " + comboTask->currentText())) return;
-    labelLevel->setText("巡检中...");
-    labelLevel->setStyleSheet("font-size:19px; font-weight:bold; color:#58a6ff;");
-    labelNote->setText(QString("已下发单项巡检：%1，等待板端拍照识别并上报。").arg(comboTask->currentText()));
-    labelDetail->clear();
+    labelLevel->setText("正在巡检");
+    labelLevel->setStyleSheet("font-size:24px; font-weight:700; color:#58a6ff;");
+    labelNote->setText("已下发：" + comboTask->currentText());
+    labelDetail->setText("等待板端拍照识别…");
 }
 
 void PineCAM::on_pushButton_inspectAll_clicked()
@@ -1099,9 +1175,9 @@ void PineCAM::on_pushButton_inspectAll_clicked()
     QJsonObject cmd;
     cmd["inspectAll"] = true;
     if (!sendJson(cmd, "全检全部任务")) return;
-    labelLevel->setText("全检执行中...");
-    labelLevel->setStyleSheet("font-size:19px; font-weight:bold; color:#58a6ff;");
-    labelNote->setText(QString("已下发全检：板端将依次执行 %1 项任务，并在结束后返回全检汇总。").arg(comboTask->count()));
+    labelLevel->setText("正在全检");
+    labelLevel->setStyleSheet("font-size:24px; font-weight:700; color:#58a6ff;");
+    labelNote->setText(QString("共 %1 项任务，完成后显示汇总").arg(comboTask->count()));
     labelDetail->clear();
 }
 
@@ -1110,8 +1186,9 @@ void PineCAM::on_pushButton_summary_clicked()
     QJsonObject cmd;
     cmd["summary"] = true;
     if (!sendJson(cmd, "班次巡检小结")) return;
-    labelLevel->setText("正在生成班次小结...");
-    labelLevel->setStyleSheet("font-size:19px; font-weight:bold; color:#58a6ff;");
+    labelLevel->setText("正在生成小结");
+    labelLevel->setStyleSheet("font-size:24px; font-weight:700; color:#58a6ff;");
+    labelDetail->clear();
 }
 
 void PineCAM::on_pushButton_ask_clicked()
@@ -1124,10 +1201,10 @@ void PineCAM::on_pushButton_ask_clicked()
     QJsonObject cmd;
     cmd["ask"] = q;
     if (!sendJson(cmd, "拍照问答： " + q)) return;
-    labelLevel->setText("拍照问答中...");
-    labelLevel->setStyleSheet("font-size:19px; font-weight:bold; color:#58a6ff;");
+    labelLevel->setText("正在拍照问答");
+    labelLevel->setStyleSheet("font-size:24px; font-weight:700; color:#58a6ff;");
     labelNote->setText("问：" + q);
-    labelDetail->setText("等待板端拍照并调用多模态模型回答...");
+    labelDetail->setText("等待回答…");
 }
 
 void PineCAM::on_pushButton_schedule_clicked()
@@ -1230,7 +1307,7 @@ void PineCAM::on_pushButton_pushCfg_clicked()
     cmd["setChecklist"] = plan;
     if (sendJson(cmd, QString("下发巡检清单（%1 项）").arg(tasks.size()))) {
         labelLevel->setText("清单下发中...");
-        labelLevel->setStyleSheet("font-size:19px; font-weight:bold; color:#58a6ff;");
+        labelLevel->setStyleSheet("font-size:24px; font-weight:700; color:#58a6ff;");
         labelNote->setText("已向下位机下发自定义巡检清单，等待板端保存并回传确认。");
     }
 }
@@ -1265,7 +1342,7 @@ void PineCAM::on_pushButton_ack_clicked()
 {
     const int row = alertTable->currentRow();
     if (row < 0) {
-        appendLog("请先在“异常处置”列表选中一条待处置记录");
+        appendLog("请先在「待处置」列表选中一条记录");
         return;
     }
     QTableWidgetItem *keyItem = alertTable->item(row, 0);

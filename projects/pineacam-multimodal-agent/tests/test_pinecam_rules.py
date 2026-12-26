@@ -299,7 +299,7 @@ class JudgeTests(unittest.TestCase):
             evt = agent.scan_once(task, "S-TEST")
         finally:
             agent.take_photo, agent.call_vlm = orig_photo, orig_vlm
-        self.assertEqual(evt["firmware"], "2.2.0")
+        self.assertEqual(evt["firmware"], "2.3.0")
         self.assertEqual((evt["verdict"], evt["level"]), ("unknown", "review"))
         self.assertEqual(evt["fields"]["reading"], "无可见数值或文字")
         self.assertEqual(evt["fields"]["confidence"], 0.0)

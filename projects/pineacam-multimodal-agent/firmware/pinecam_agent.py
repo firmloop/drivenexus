@@ -32,7 +32,7 @@ except Exception:
 if os.path.exists("/etc/ssl/certs/ca-certificates.crt"):
     os.environ.setdefault("SSL_CERT_FILE", "/etc/ssl/certs/ca-certificates.crt")
 
-FW_VERSION = "2.2.0"
+FW_VERSION = "2.3.0"
 BROKER = "broker.emqx.io"
 PORT = 1883
 DEVID = "maixcam2-943c"
@@ -814,7 +814,7 @@ def judge(task, parsed, raw_text, ocr_text=""):
             "level": "review",
             "ocr": ocr_text[:800],
             "fields": {"raw_excerpt": one_line(raw_text, 240)},
-            "note": "模型未返回合法结构化结果，需人工复核：" + one_line(raw_text, 220),
+            "note": "识别结果格式异常，需人工复核",
         }
     tvis = as_bool(parsed.get("target_visible")) if "target_visible" in parsed else None
     observed = one_line(parsed.get("observed") or parsed.get("summary") or "", 180)
@@ -1727,33 +1727,29 @@ def close_preview_camera():
 
 
 def draw_preview_overlay(c, task_idx, connected):
-    """Draw title bar and bottom buttons on a live camera frame or canvas."""
-    task_idx = max(0, min(task_idx, len(TASKS) - 1))
-    task = TASKS[task_idx] if TASKS else {}
+    """Minimal overlay: title + online dot + three clear actions."""
     # top bar
-    c.draw_rect(0, 0, W, 40, BG, thickness=-1)
-    c.draw_rect(0, 40, W, 1, ACCENT, thickness=-1)
-    title = "实时画面 · [%d/%d] %s" % (
-        task_idx + 1, len(TASKS), task.get("name", ""))
-    c.draw_string(12, 6, fit_text(title, W - 120, 0.52), FG, scale=0.52)
+    c.draw_rect(0, 0, W, 38, BG, thickness=-1)
+    c.draw_rect(0, 38, W, 1, BORDER, thickness=-1)
+    c.draw_string(16, 7, "实时预览", FG, scale=0.62)
     status_txt = "在线" if connected else "离线"
-    tw = text_w(status_txt, 0.40)
-    c.draw_circle(W - 18 - tw - 10, 12, 4, GREEN if connected else AMBER, thickness=-1)
-    c.draw_string(W - 14 - tw, 5, status_txt, SUBTEXT, scale=0.40)
+    tw = text_w(status_txt, 0.42)
+    c.draw_circle(W - 18 - tw - 10, 19, 4, GREEN if connected else AMBER, thickness=-1)
+    c.draw_string(W - 14 - tw, 8, status_txt, SUBTEXT, scale=0.42)
     # bottom bar
     c.draw_rect(0, H - 74, W, 74, BG, thickness=-1)
-    c.draw_rect(0, H - 74, W, 1, ACCENT, thickness=-1)
+    c.draw_rect(0, H - 74, W, 1, BORDER, thickness=-1)
     btn_y = H - 66
     btn_h = 58
     btn_w = 197
     for bx, label, col in (
-        (16, "返回任务", SECOND),
+        (16, "任务页", SECOND),
         (221, "切换任务", MUTED),
         (426, "拍照巡检", ACCENT),
     ):
         c.draw_rect(bx, btn_y, btn_w, btn_h, col, thickness=-1)
-        tw = text_w(label, 0.82)
-        c.draw_string(bx + (btn_w - tw) // 2, btn_y + 12, label, FG, scale=0.82)
+        tw = text_w(label, 0.84)
+        c.draw_string(bx + (btn_w - tw) // 2, btn_y + 12, label, FG, scale=0.84)
 
 
 def paint_preview_error(err, task_idx, connected):
@@ -1802,172 +1798,126 @@ def paint(snap):
     c = canvas
     c.draw_rect(0, 0, W, H, BG, thickness=-1)
 
-    # header
-    c.draw_string(16, 6, "PineCAM 现场终端 v2", FG, scale=0.74)
-    status_text = "MQTT 在线" if connected else "MQTT 连接中"
-    stw = text_w(status_text, 0.46)
-    sx = W - 16 - stw
-    c.draw_circle(max(11, sx - 12), 21, 5, GREEN if connected else AMBER, thickness=-1)
-    c.draw_string(sx, 10, status_text, FG if connected else SUBTEXT, scale=0.46)
+    # --- header: brand + online dot + home button ---
+    c.draw_string(16, 9, "PineCAM", FG, scale=0.78)
+    status_text = "在线" if connected else "离线"
+    stw = text_w(status_text, 0.42)
+    sx = W - 76 - 18 - stw
+    c.draw_circle(sx - 11, 21, 4, GREEN if connected else AMBER, thickness=-1)
+    c.draw_string(sx, 11, status_text, SUBTEXT, scale=0.42)
+    c.draw_rect(W - 76, 8, 60, 32, MUTED, thickness=-1)
+    hw = text_w("主页", 0.50)
+    c.draw_string(W - 76 + (60 - hw) // 2, 13, "主页", FG, scale=0.50)
+    c.draw_rect(16, 48, W - 32, 1, BORDER, thickness=-1)
 
-    sub_left = "清单 %s · 待处置 %d" % (CHECKLIST.get("checklist", "-"), pending_count)
-    c.draw_string(16, 30, fit_text(sub_left, 310, 0.42), RED if pending_count > 0 else SUBTEXT, scale=0.42)
-    sched_txt = ("定时 %ds" % sched_interval) if sched_enabled else "手动"
-    sub_right = "%s · 语音%s" % (sched_txt, "开" if voice_enabled else "关")
-    srw = text_w(sub_right, 0.42)
-    c.draw_string(W - 16 - srw, 30, sub_right, SUBTEXT, scale=0.42)
-    c.draw_rect(16, 44, W - 32, 1, BORDER, thickness=-1)
-
-    # task selector with arrows
-    c.draw_rect(16, 48, W - 32, 56, CARD, thickness=-1)
-    c.draw_rect(16, 48, W - 32, 56, BORDER if busy else ACCENT, thickness=1)
+    # --- task selector ---
+    sel_y = 58
+    sel_h = 58
+    c.draw_rect(16, sel_y, W - 32, sel_h, CARD, thickness=-1)
+    c.draw_rect(16, sel_y, W - 32, sel_h, BORDER, thickness=1)
     for ax, mark in ((16, "<"), (W - 64, ">")):
-        c.draw_rect(ax, 48, 48, 56, MUTED if busy else BORDER, thickness=-1)
-        mw = text_w(mark, 0.92)
-        c.draw_string(ax + (48 - mw) // 2, 59, mark, FG if not busy else SUBTEXT, scale=0.92)
-    c.draw_string(72, 52, "巡检任务 [%d/%d] · 点按箭头切换" % (task_idx + 1, len(TASKS)),
-                  SUBTEXT, scale=0.40)
-    c.draw_string(72, 70, fit_text(task.get("name", ""), W - 220, 0.66), FG, scale=0.66)
-    objtxt = str(task.get("obj", ""))
-    ow = text_w(objtxt, 0.42)
-    c.draw_string(W - 72 - ow, 76, objtxt, SUBTEXT, scale=0.42)
+        c.draw_rect(ax, sel_y, 48, sel_h, MUTED if busy else SECOND, thickness=-1)
+        mw = text_w(mark, 0.85)
+        c.draw_string(ax + (48 - mw) // 2, sel_y + 10, mark, FG, scale=0.85)
+    tname = fit_text(task.get("name", ""), W - 32 - 96 - 28, 0.72)
+    tw = text_w(tname, 0.72)
+    c.draw_string((W - tw) // 2, sel_y + 7, tname, FG, scale=0.72)
+    idx_txt = "%d / %d" % (task_idx + 1, len(TASKS))
+    iw = text_w(idx_txt, 0.42)
+    c.draw_string((W - iw) // 2, sel_y + 34, idx_txt, SUBTEXT, scale=0.42)
 
-    # result card
-    card_y = 110
+    # --- result card ---
+    card_y = 128
     card_h = BTN_Y - 12 - card_y
-    border = RED if (pending_count > 0 and not busy) else (ACCENT if busy else BORDER)
     c.draw_rect(16, card_y, W - 32, card_h, CARD, thickness=-1)
-    c.draw_rect(16, card_y, W - 32, card_h, border, thickness=1)
+    c.draw_rect(16, card_y, W - 32, card_h, ACCENT if busy else BORDER, thickness=1)
 
     evt_type = str(evt.get("evt", "")) if isinstance(evt, dict) else ""
     evt_is_check = evt_type == "check"
-    evt_is_summary = evt_type == "summary" or evt_type == "patrol"
+    evt_is_summary = evt_type in ("summary", "patrol")
     evt_is_qa = evt_type == "qa"
+    matches_task = evt_is_check and evt.get("taskId") == task.get("id")
 
     if busy:
-        header = "正在执行 · " + busy_label
+        c.draw_string(28, card_y + 10, "正在巡检", SUBTEXT, scale=0.46)
     elif evt_is_summary:
-        header = ("全检完成" if evt_type == "patrol" else "班次巡检小结") + \
-                 " · 清单 %s" % evt.get("checklist", CHECKLIST.get("checklist", "-"))
-    elif evt_is_check:
-        if evt.get("taskId") == task.get("id"):
-            header = "最近巡检结果 · %s %s" % (source, last_time)
-        else:
-            header = "任务待检 · 最近结果属于 %s" % evt.get("taskName", "其他任务")
+        c.draw_string(28, card_y + 10, "全检完成" if evt_type == "patrol" else "巡检小结",
+                      SUBTEXT, scale=0.46)
     elif evt_is_qa:
-        header = "拍照问答 · 来源 %s %s" % (source, last_time)
+        c.draw_string(28, card_y + 10, "拍照问答", SUBTEXT, scale=0.46)
+    elif matches_task:
+        c.draw_string(28, card_y + 10, "最近结果", SUBTEXT, scale=0.46)
     else:
-        header = "待检要求 · 清单 %s" % CHECKLIST.get("checklist", "-")
-    c.draw_string(28, card_y + 8, fit_text(header, W - 170, 0.48), SUBTEXT, scale=0.48)
-    if pending_count > 0:
-        ptext = "待处置 %d" % pending_count
-        pw = max(70, text_w(ptext, 0.44) + 16)
-        c.draw_rect(W - 28 - pw, card_y + 6, pw, 24, RED, thickness=-1)
-        c.draw_string(W - 28 - pw + 8, card_y + 10, ptext, BG, scale=0.44)
-    elif not connected:
-        c.draw_string(W - 112, card_y + 10, "连接中", AMBER, scale=0.44)
-    else:
-        c.draw_string(W - 92, card_y + 10, "在线", GREEN, scale=0.44)
+        c.draw_string(28, card_y + 10, "当前任务", SUBTEXT, scale=0.46)
+
+    ts = (evt.get("ts", 0) or 0) if isinstance(evt, dict) else 0
+    if ts and (matches_task or evt_is_summary or evt_is_qa):
+        tstr = time.strftime("%H:%M:%S", time.localtime(ts / 1000.0))
+        ttw = text_w(tstr, 0.44)
+        c.draw_string(W - 28 - ttw, card_y + 11, tstr, SUBTEXT, scale=0.44)
 
     if busy:
-        draw_centered(c, "正在拍照并调用模型…", card_y + 62, ACCENT, 0.9)
-        draw_centered(c, busy_label, card_y + 118, FG, 0.66)
-        if progress:
-            draw_centered(c, "进度 " + progress, card_y + 166, SUBTEXT, 0.62)
+        draw_centered(c, "正在拍照识别…", card_y + 64, ACCENT, 0.86)
+        lbl = fit_text(busy_label, W - 64, 0.62)
+        draw_centered(c, lbl, card_y + 126, FG, 0.62)
     elif evt_is_summary:
         total = int(evt.get("total") or 0)
         n = int(evt.get("normal") or 0)
         r = int(evt.get("review") or 0)
         a = int(evt.get("alert") or 0)
-        parts = [("总计", total, FG), ("正常", n, GREEN), ("待复核", r, AMBER), ("告警", a, RED)]
-        x = 28
-        for label, val, col in parts:
-            c.draw_rect(x, card_y + 40, 132, 32, MUTED, thickness=-1)
-            txt = "%s %s" % (label, val)
-            c.draw_string(x + (132 - text_w(txt, 0.53)) // 2, card_y + 46, txt, col, scale=0.53)
-            x += 140
-        lines = wrap_text(evt.get("note") or evt.get("summary") or "", W - 60, 0.64, 4)
-        y = card_y + 86
-        for line in lines:
-            c.draw_string(28, y, line, FG, scale=0.64)
-            y += 28
-    elif evt_is_check and evt.get("taskId") == task.get("id"):
+        draw_centered(c, "共 %d 项" % total, card_y + 42, FG, 0.86)
+        items = [("正常 %d" % n, GREEN), ("待复核 %d" % r, AMBER), ("告警 %d" % a, RED)]
+        widths = [text_w(t, 0.72) for t, _ in items]
+        x = max(28, (W - (sum(widths) + 44)) // 2)
+        for (txt, col), w in zip(items, widths):
+            c.draw_string(x, card_y + 104, txt, col, scale=0.72)
+            x += w + 22
+        note = fit_text(evt.get("note") or evt.get("summary") or "", W - 64, 0.54)
+        if note:
+            draw_centered(c, note, card_y + 158, SUBTEXT, 0.54)
+    elif matches_task:
         level = str(evt.get("level", "review")).lower()
         label, color = LEVEL_MAP.get(level, ("待复核", AMBER))
-        draw_badge(c, 28, card_y + 42, label, color, 92, 30, 0.54)
-        verdict = str(evt.get("verdict", "review")).lower()
-        vlabel, vcolor = VERDICT_MAP.get(verdict, ("需关注", AMBER))
-        draw_badge(c, 128, card_y + 42, vlabel, vcolor, 96, 30, 0.52)
-        ts = evt.get("ts", 0) or 0
-        tstr = time.strftime("%H:%M:%S", time.localtime(ts / 1000.0)) if ts else ""
-        if tstr:
-            tw = text_w(tstr, 0.46)
-            c.draw_string(W - 28 - tw, card_y + 48, tstr, SUBTEXT, scale=0.46)
-        ack_note = "已处置" if evt.get("acked") else "待处置"
-        c.draw_string(238, card_y + 49, ack_note, GREEN if evt.get("acked") else AMBER, scale=0.44)
-        lines = wrap_text(evt.get("note") or "", W - 60, 0.66, 3)
-        y = card_y + 86
+        bw, bh = 148, 44
+        bx = (W - bw) // 2
+        by = card_y + 40
+        c.draw_rect(bx, by, bw, bh, color, thickness=-1)
+        lw = text_w(label, 0.84)
+        c.draw_string(bx + (bw - lw) // 2, by + 8, label, BG, scale=0.84)
+        lines = wrap_text(evt.get("note") or "", W - 64, 0.66, 3)
+        y = card_y + 104
         for line in lines:
-            c.draw_string(28, y, line, FG, scale=0.66)
+            draw_centered(c, line, y, FG, 0.66)
             y += 28
-        extra = ""
-        if evt.get("ocr"):
-            extra = "OCR: " + evt.get("ocr")
-        elif evt.get("fields", {}).get("observed"):
-            extra = "观察: " + str(evt["fields"]["observed"])
-        if extra:
-            c.draw_string(28, card_y + card_h - 28, fit_text(extra, W - 56, 0.44), SUBTEXT, scale=0.44)
-        if pub_err:
-            c.draw_string(28, card_y + card_h - 52, fit_text("MQTT 上报失败，已入待发队列", W - 56, 0.42),
-                          RED, scale=0.42)
     elif evt_is_qa:
-        q = "问：" + str(evt.get("question", ""))
-        c.draw_string(28, card_y + 44, fit_text(q, W - 56, 0.58), ACCENT, scale=0.58)
-        lines = wrap_text(evt.get("answer", ""), W - 60, 0.62, 5)
-        y = card_y + 82
+        q = fit_text("问：" + str(evt.get("question", "")), W - 64, 0.58)
+        c.draw_string(28, card_y + 46, q, ACCENT, scale=0.58)
+        lines = wrap_text(evt.get("answer", ""), W - 64, 0.62, 4)
+        y = card_y + 86
         for line in lines:
             c.draw_string(28, y, line, FG, scale=0.62)
             y += 27
+    elif err:
+        draw_centered(c, "执行失败", card_y + 52, RED, 0.86)
+        lines = wrap_text(err, W - 70, 0.58, 3)
+        y = card_y + 108
+        for line in lines:
+            draw_centered(c, line, y, SUBTEXT, 0.58)
+            y += 26
     else:
-        if err:
-            draw_centered(c, "执行失败", card_y + 36, RED, 0.86)
-            lines = wrap_text(err, W - 70, 0.6, 4)
-            y = card_y + 84
-            for line in lines:
-                draw_centered(c, line, y, SUBTEXT, 0.6)
-                y += 26
-        else:
-            goal = task.get("goal", "")
-            if evt_is_check:
-                goal = "%s\n%s" % (task.get("goal", ""), "上次「%s」结果为 %s / %s，可重新巡检。"
-                                   % (evt.get("taskName", "-"), evt.get("verdict", "-"), evt.get("level", "-")))
-            lines = wrap_text(goal, W - 60, 0.66, 5)
-            y = card_y + 44
-            for line in lines:
-                c.draw_string(28, y, line, FG, scale=0.66)
-                y += 28
-            exp = task.get("expected", "")
-            if exp:
-                c.draw_string(28, card_y + card_h - 28, fit_text("基线: " + exp, W - 56, 0.44),
-                              SUBTEXT, scale=0.44)
+        draw_centered(c, "准备就绪", card_y + 66, FG, 0.92)
+        draw_centered(c, "对准板卡后点「开始巡检」", card_y + 128, SUBTEXT, 0.58)
 
-    # bottom buttons: single inspect / inspect all / live preview / return to launcher
-    btn_w = 146
+    # --- bottom actions: preview / inspect all / start inspect ---
+    btn_w = 197
     btn_h = BTN_H
-    left_color = MUTED if busy else ACCENT
-    right_color = MUTED if busy else SECOND
-    preview_color = MUTED if busy else SECOND
-    for bx, col in ((16, left_color), (170, right_color),
-                    (324, preview_color), (478, SECOND)):
-        c.draw_rect(bx, BTN_Y, btn_w, btn_h, col, thickness=-1)
-    ltxt = "单项巡检" if not busy else "巡检中…"
-    rtxt = "全检全部" if not busy else "请稍候…"
-    ptxt = "实时预览"
-    ttxt = "返回主页"
-    c.draw_string(16 + (btn_w - text_w(ltxt, 0.82)) // 2, BTN_Y + 28, ltxt, FG, scale=0.82)
-    c.draw_string(170 + (btn_w - text_w(rtxt, 0.82)) // 2, BTN_Y + 28, rtxt, FG, scale=0.82)
-    c.draw_string(324 + (btn_w - text_w(ptxt, 0.82)) // 2, BTN_Y + 28, ptxt, FG, scale=0.82)
-    c.draw_string(478 + (btn_w - text_w(ttxt, 0.82)) // 2, BTN_Y + 28, ttxt, FG, scale=0.82)
+    c.draw_rect(16, BTN_Y, btn_w, btn_h, MUTED if busy else SECOND, thickness=-1)
+    c.draw_rect(221, BTN_Y, btn_w, btn_h, MUTED if busy else SECOND, thickness=-1)
+    c.draw_rect(426, BTN_Y, btn_w, btn_h, MUTED if busy else ACCENT, thickness=-1)
+    lt, mt, rt = "实时预览", "全检", ("巡检中…" if busy else "开始巡检")
+    c.draw_string(16 + (btn_w - text_w(lt, 0.84)) // 2, BTN_Y + 28, lt, FG, scale=0.84)
+    c.draw_string(221 + (btn_w - text_w(mt, 0.84)) // 2, BTN_Y + 28, mt, FG, scale=0.84)
+    c.draw_string(426 + (btn_w - text_w(rt, 0.84)) // 2, BTN_Y + 28, rt, FG, scale=0.84)
     screen.show(c)
 
 
@@ -2158,30 +2108,30 @@ def main():
                                 last_snap = None
                                 print("[ui] preview capture ->", TASKS[task_idx].get("id"), flush=True)
                                 trigger_inspect("屏幕触摸", TASKS[task_idx])
-                    elif 48 <= y <= 104 and 16 <= x <= 64:
+                    elif 8 <= y <= 44 and W - 76 <= x <= W - 16:
+                        print("[ui] return to launcher", flush=True)
+                        STOP.set()
+                    elif 58 <= y <= 116 and 16 <= x <= 64:
                         if not bz:
                             task_idx = (task_idx - 1) % len(TASKS)
                             update_state(task_idx=task_idx, last_error="", publish_error="")
                             print("[ui] task ->", TASKS[task_idx].get("id"), flush=True)
-                    elif 48 <= y <= 104 and W - 64 <= x <= W - 16:
+                    elif 58 <= y <= 116 and W - 64 <= x <= W - 16:
                         if not bz:
                             task_idx = (task_idx + 1) % len(TASKS)
                             update_state(task_idx=task_idx, last_error="", publish_error="")
                             print("[ui] task ->", TASKS[task_idx].get("id"), flush=True)
-                    elif BTN_Y <= y <= BTN_Y + BTN_H and 16 <= x <= 162:
-                        trigger_inspect("屏幕触摸", TASKS[task_idx])
-                    elif BTN_Y <= y <= BTN_Y + BTN_H and 170 <= x <= 316:
-                        trigger_inspect_all("屏幕触摸")
-                    elif BTN_Y <= y <= BTN_Y + BTN_H and 324 <= x <= 470:
+                    elif BTN_Y <= y <= BTN_Y + BTN_H and 16 <= x <= 213:
                         if not bz:
                             preview_mode = True
                             preview_err = ""
                             preview_retry_at = 0.0
                             last_snap = None
                             print("[ui] preview mode on", flush=True)
-                    elif BTN_Y <= y <= BTN_Y + BTN_H and 478 <= x <= 624:
-                        print("[ui] return to launcher", flush=True)
-                        STOP.set()
+                    elif BTN_Y <= y <= BTN_Y + BTN_H and 221 <= x <= 418:
+                        trigger_inspect_all("屏幕触摸")
+                    elif BTN_Y <= y <= BTN_Y + BTN_H and 426 <= x <= 623:
+                        trigger_inspect("屏幕触摸", TASKS[task_idx])
                     was_pressed = True
                 elif not pressed:
                     was_pressed = False
