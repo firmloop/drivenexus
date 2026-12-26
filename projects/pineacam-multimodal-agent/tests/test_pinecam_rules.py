@@ -63,6 +63,18 @@ class ParseModelJsonTests(unittest.TestCase):
         self.assertEqual(parsed["abnormal_signs"], [])
         self.assertEqual(parsed["confidence"], 0.0)
 
+    def test_malformed_quoted_value_with_extra_quote_from_real_board_log(self):
+        raw = (
+            '{"target_visible":false,"observed":"一块电子电路板，上面有各种电子元件如电阻、电容和摄像头模块",'
+            '"reading":"","unit":"","ocr":"STM2F103 V9.2","abnormal_signs:[]","confidence:0.0}'
+        )
+        parsed = agent.parse_model_json(raw)
+        self.assertIsNotNone(parsed)
+        self.assertFalse(parsed["target_visible"])
+        self.assertEqual(parsed["ocr"], "STM2F103 V9.2")
+        self.assertEqual(parsed["abnormal_signs"], [])
+        self.assertEqual(parsed["confidence"], 0.0)
+
     def test_markdown_fence_and_preface(self):
         raw = '巡检结果如下：\n```json\n{"target_visible": true, "observed": "ok"}\n```'
         parsed = agent.parse_model_json(raw)
@@ -157,6 +169,25 @@ class JudgeTests(unittest.TestCase):
         self.assertEqual((res["verdict"], res["level"]), ("match", "normal"))
         self.assertEqual(res["fields"]["confidence"], 0.86)
 
+    def test_board_ignores_camera_quality_signs_but_keeps_hardware_defects(self):
+        task = self._task()
+        clean = agent.judge(task, {
+            "target_visible": True,
+            "observed": "蓝色 STM32F103 开发板，板载显示屏与排针",
+            "abnormal_signs": ["无异常", "光照过曝忽略"],
+            "confidence": 0.8,
+        }, "")
+        defect = agent.judge(task, {
+            "target_visible": True,
+            "observed": "蓝色 STM32F103 开发板",
+            "abnormal_signs": ["画面过曝，但可见电容烧焦"],
+            "confidence": 0.8,
+        }, "")
+        self.assertEqual((clean["verdict"], clean["level"]), ("match", "normal"))
+        self.assertEqual(clean["fields"]["abnormal_signs"], [])
+        self.assertEqual((defect["verdict"], defect["level"]), ("review", "alert"))
+        self.assertEqual(defect["fields"]["abnormal_signs"], ["画面过曝，但可见电容烧焦"])
+
     def test_board_target_not_visible(self):
         parsed = {"target_visible": False, "observed": "只看到桌面和纸张"}
         res = agent.judge(self._task(), parsed, "")
@@ -199,6 +230,15 @@ class JudgeTests(unittest.TestCase):
         self.assertEqual((off["verdict"], off["level"]), ("review", "review"))
         self.assertEqual((red["verdict"], red["level"]), ("review", "alert"))
 
+    def test_lamp_green_on_even_if_target_visible_false_but_lamps_listed(self):
+        task = self._task(id="lamp", name="指示灯", obj="lamp", rule="lamp")
+        res = agent.judge(task, {
+            "target_visible": False,
+            "observed": "电路板上可见一个绿色微弱的指示灯和一个发光显示的小型屏幕",
+            "lamps": [{"color": "green", "state": "on"}],
+        }, "")
+        self.assertEqual((res["verdict"], res["level"]), ("match", "normal"))
+
     def test_scan_once_handles_malformed_meter_response(self):
         raw = (
             '{"target_visible":false,"observed":"屏幕因过亮呈现为白色，内容不可见",'
@@ -213,7 +253,7 @@ class JudgeTests(unittest.TestCase):
             evt = agent.scan_once(task, "S-TEST")
         finally:
             agent.take_photo, agent.call_vlm = orig_photo, orig_vlm
-        self.assertEqual(evt["firmware"], "2.0.1")
+        self.assertEqual(evt["firmware"], "2.0.3")
         self.assertEqual((evt["verdict"], evt["level"]), ("unknown", "review"))
         self.assertEqual(evt["fields"]["reading"], "无可见数值或文字")
         self.assertEqual(evt["fields"]["confidence"], 0.0)
@@ -221,14 +261,38 @@ class JudgeTests(unittest.TestCase):
     def test_label_keyword_match_and_empty(self):
         task = self._task(
             id="label", name="标识 OCR", obj="label", rule="label",
-            expected_keywords=["DriveNexus", "MaixCAM"],
+            expected_keywords=["DriveNexus", "MaixCAM", "V9.2"],
         )
         hit = agent.judge(task, {"target_visible": True}, "DriveNexus Zynq 7020", "DriveNexus Zynq 7020")
+        board_hit = agent.judge(task, {"target_visible": True}, "STM12F103 V9.2", "STM12F103 V9.2")
         miss = agent.judge(task, {"target_visible": True}, "STM32F407", "STM32F407")
         empty = agent.judge(task, {"target_visible": False}, "", "")
         self.assertEqual((hit["verdict"], hit["level"]), ("match", "normal"))
+        self.assertEqual((board_hit["verdict"], board_hit["level"]), ("match", "normal"))
         self.assertEqual((miss["verdict"], miss["level"]), ("review", "review"))
         self.assertEqual((empty["verdict"], empty["level"]), ("unknown", "review"))
+
+    def test_scan_once_label_falls_back_to_vlm_when_ocr_empty(self):
+        task = self._task(
+            id="label", name="标识 OCR", obj="label", rule="label",
+            expected_keywords=["V9.2"],
+        )
+        calls = []
+        orig_photo, orig_vlm = agent.take_photo, agent.call_vlm
+        agent.take_photo = lambda: b"fake-jpeg"
+        def fake_call(prompt, kind="vlm"):
+            calls.append(kind)
+            if kind == "ocr":
+                return "![image]()"
+            return '{"ocr":"STM12F103 V9.2","observed":"丝印可见"}'
+        agent.call_vlm = fake_call
+        try:
+            evt = agent.scan_once(task, "S-TEST")
+        finally:
+            agent.take_photo, agent.call_vlm = orig_photo, orig_vlm
+        self.assertEqual(calls, ["ocr", "vlm"])
+        self.assertEqual((evt["verdict"], evt["level"]), ("match", "normal"))
+        self.assertEqual(evt["ocr"], "STM12F103 V9.2")
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@
 
 > 所属能力域：**⑤ 边缘智能域**（非实时多模态巡检与运维终端，不接入 L3 EtherCAT 实时控制环）
 
-> **当前状态（仓内固件 2.0.1）**：板端巡检/运维代理、640×480 触摸屏界面、MQTT 双向链路与 Qt PineCAM 运维工作台已在固件 2.0.0 基线上完成实机联调（设备 `maixcam2-943c`）。2.0.1 为规则层修订：增加模型 JSON 容错修复、整机误检拦截、低置信度转人工复核、指示灯未点亮判定与仪表占位读数识别；本地 16 项规则单测通过，2026-12-26 已同步板端实机复测：Qt 状态条显示固件 2.0.1 在线，`board` 任务对亮屏笔记本返回 `unknown/review`，不再误判为正常。默认清单 `desk-v2` 覆盖开发板/设备外观、设备标识 OCR、指示灯、接口线束、上位机界面、屏幕/仪表读数 6 类现场对象；支持单项巡检、全检、定时巡检、拍照问答、语音播报、异常处置闭环、清单下发、心跳/离线补发、历史同步与 HTML 报告导出。系统面向无固定台架、桌面/现场快速部署的巡检与运维场景。
+> **当前状态（仓内固件 2.0.3）**：板端巡检/运维代理、640×480 触摸屏界面、MQTT 双向链路与 Qt PineCAM 运维工作台已在固件 2.0.0 基线上完成实机联调（设备 `maixcam2-943c`）。2.0.1~2.0.3 为规则层与 OCR 兜底修订：增加模型 JSON 容错修复、拍摄画质词过滤、整机误检拦截、低置信度转人工复核、显式 `lamps` 优先判定、OCR 返回占位图时回退 VLM 提取文字；本地 20 项规则单测通过。2026-12-26 已部署 2.0.3 并对真实 STM32F103 V9.2 开发板执行 6 项全检：`board`/`label`/`lamp` 三项正常，`port`（未接线缆）/`hmi`（摄像头未对 Qt 界面）/`meter`（屏幕未点亮）三项待复核，共 3 正常、3 待复核、0 告警。默认清单 `desk-v2` 覆盖开发板/设备外观、设备标识 OCR、指示灯、接口线束、上位机界面、屏幕/仪表读数 6 类现场对象；支持单项巡检、全检、定时巡检、拍照问答、语音播报、异常处置闭环、清单下发、心跳/离线补发、历史同步与 HTML 报告导出。系统面向无固定台架、桌面/现场快速部署的巡检与运维场景。
 
 ## 1. 项目简介
 
@@ -130,7 +130,7 @@
 | 实时性 | 非实时巡检，不进 EtherCAT 控制环 | 非实时推理，同样不替代主站实时调度 |
 | 当前状态 | 现场巡检与运维链路已落地并实测 | 备选规划待入，板上系统与部署素材待归集 |
 
-## 5. 通信协议 / 接口（固件 2.0.1）
+## 5. 通信协议 / 接口（固件 2.0.3）
 
 ### 5.1 MQTT 主题
 
@@ -159,7 +159,7 @@
 
 ```json
 {
-  "evt": "check", "deviceId": "maixcam2-943c", "firmware": "2.0.1", "checklist": "desk-v2",
+  "evt": "check", "deviceId": "maixcam2-943c", "firmware": "2.0.3", "checklist": "desk-v2",
   "taskId": "board", "taskName": "开发板/设备外观巡检", "obj": "device",
   "level": "normal", "verdict": "match", "ocr": "",
   "fields": {"observed": "画面中是一块开发板，接口连接正常…", "abnormal_signs": []},
@@ -273,9 +273,12 @@ systemctl is-active launcher.service pinecam-agent.service    # active / inactiv
 ## 8. 实测记录与当前边界
 
 - **2.0.0 基线实机记录**：`launcher.service` 为 `enabled` + `active`，`pinecam-agent.service` 为 `disabled` + `inactive`；板端主屏已注册「PineCAM 巡检」图标，实测点击图标可启动巡检界面并建立 MQTT 连接，点击「返回主页」退出后 Launcher 自动恢复；
-- **2.0.1 规则层修订（已部署并实机复测，2026-12-26）**：`python tests/test_pinecam_rules.py` 16 项全部通过；覆盖真实 `meter` 畸形 JSON 修复与 `scan_once` 集成、笔记本整机/端口误检拦截、低置信度转复核、指示灯绿色未点亮、仪表占位读数、目标不可见、OCR 关键词与读数阈值；`pinecam_agent.py`、`pinecam_checklist.json` 与 `launcher_app/app.yaml` 已同步到 `maixcam2-943c`（2.0.0 已备份），板端启动日志打印 `fw 2.0.1`，Qt 状态条显示固件 2.0.1 在线；对亮屏笔记本执行 `board` 单项巡检返回 `unknown/review`（`target_visible=false`），不再误判为 `normal/match`；
+- **2.0.1 规则层修订（2026-12-26）**：`python tests/test_pinecam_rules.py` 16 项全部通过；覆盖真实 `meter` 畸形 JSON 修复与 `scan_once` 集成、笔记本整机/端口误检拦截、低置信度转复核、指示灯绿色未点亮、仪表占位读数、目标不可见、OCR 关键词与读数阈值；`pinecam_agent.py`、`pinecam_checklist.json` 与 `launcher_app/app.yaml` 已同步到 `maixcam2-943c`（2.0.0 已备份），板端启动日志打印 `fw 2.0.1`，Qt 状态条显示固件 2.0.1 在线；对亮屏笔记本执行 `board` 单项巡检返回 `unknown/review`（`target_visible=false`），不再误判为 `normal/match`；
+- **2.0.2 真实板卡规则修订（2026-12-26）**：针对真实 STM32F103 板全检 0 正常/6 待复核暴露的问题，补齐 `abnormal_signs":[]"` 多余引号 JSON 修复、过滤光照/过曝/反光/模糊等纯拍摄画质描述（保留烧焦/破损/松脱等硬件缺陷）、显式 `lamps` 在 `target_visible=false` 时仍按灯态判定、`board` 提示词声明拍摄质量问题不写入异常、`label` 关键词补入 `STM32`/`STM32F103`/`V9.2`、OCR 为空时回退 VLM 提取文字；单测扩充到 20 项并全部通过；
+- **2.0.3 OCR 占位图兜底（已部署并实机复测，2026-12-26）**：实测发现 OCR 模型会返回 `![image]()` 占位符而非空串，2.0.3 先将 Markdown 图片占位符剔除再判断是否为空，并回退 VLM；2.0.3 已部署到 `maixcam2-943c`（2.0.1/2.0.2 均有备份），Qt 状态条显示固件 2.0.3 在线；
+- **真实 STM32F103 V9.2 开发板全检实测（2.0.3，2026-12-26 16:49:45~16:50:05）**：`board` 正常/核对一致（OCR `STM32F103 V9.2`，`abnormal_signs=[]`）；`label` 正常/核对一致（OCR 命中 `STM32`、`STM32F103`、`V9.2`）；`lamp` 正常/核对一致（绿色指示灯正常）；`port` 待复核/不确定（未接线缆，画面仅单块电路板）；`hmi` 待复核/需关注（摄像头未对准 Qt 上位机界面，OCR 读到板卡丝印而非 `PineCAM`/`巡检`）；`meter` 待复核/不确定（板载屏幕未点亮）。全检共 6 项：正常 3、待复核 3、告警 0、不确定 2，耗时 23.2 秒；
 - **已通过 MQTT 实机验证**：
-  - 连接后自动 `getState` / `syncHistory` / `setTask`，状态条同步固件 2.0.0 基线、计划 `desk-v2`、6 个任务与心跳；
+  - 连接后自动 `getState` / `syncHistory` / `setTask`，状态条同步固件 2.0.3、计划 `desk-v2`、6 个任务与心跳；
   - 单项巡检（`board`）返回 `normal/match` 并进入 Qt 结果卡与历史；`label` OCR 无文字时返回 `unknown/review` 并进入待处置；
   - 全检 6 项实测耗时约 19.9 秒，汇总 `patrol` 正常/待复核/告警/不确定计数并在 Qt 展示；
   - 拍照问答经 `ask` 上行 `qa`，Qt 问答卡片与记录页更新；
@@ -284,7 +287,7 @@ systemctl is-active launcher.service pinecam-agent.service    # active / inactiv
   - 异常处置经 `ack` 同步，板端写入 `/root/pinecam_acks.json` 并下行确认，板端/本地待处置数分别从 12/11 降为 11/10；
   - 计划配置页下发 `setChecklist` 后板端保存 `custom-v1` 6 任务并回传 `checklist`；随后已恢复默认 `desk-v2`；
   - 报告导出生成 UTF-8 HTML 文件，包含异常处置、巡检记录、拍照问答三张表；
-- **本地规则单测**：`tests/test_pinecam_rules.py` 已覆盖 JSON 容错、目标可见性缺省、目标/非目标对象拦截、低置信度复核、关键词异常、红/黄/绿灯与未点亮、铭牌命中/未命中、读数阈值与占位读数等 16 项用例；
+- **本地规则单测**：`tests/test_pinecam_rules.py` 已覆盖 JSON 容错（含真实 `meter` 畸形样例与多余引号值）、目标可见性缺省、目标/非目标对象拦截、低置信度复核、拍摄画质词过滤与硬件缺陷保留、显式 `lamps` 优先、关键词异常、红/黄/绿灯与未点亮、铭牌命中/未命中、OCR 占位符回退 VLM、读数阈值与占位读数等 20 项用例；
 - **现场边界**：当前默认清单面向桌面与通用电控对象；若部署到具体设备台架，应在「计划配置」按对象替换基线描述、关键词与 `meter` 阈值，再用全检复核；当前不声称识别准确率、响应时延或现场覆盖率指标；
 - **尚未实现**：PMOD 外设、ThingsBoard、CPM Harness 独立工具、实时语音对话等仍为后续规划。
 

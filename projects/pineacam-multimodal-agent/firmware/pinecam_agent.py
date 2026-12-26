@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PineCAM v3 multimodal inspection & operations terminal (firmware 2.0.1).
+"""PineCAM v3 multimodal inspection & operations terminal (firmware 2.0.3).
 
 Board side: checklist-driven VLM/OCR inspection, local rule grading, full patrol,
 scheduled patrol, alarm acknowledgement, photo Q&A, TTS voice feedback, touchscreen UI,
@@ -27,7 +27,7 @@ import paho.mqtt.client as mqtt
 if os.path.exists("/etc/ssl/certs/ca-certificates.crt"):
     os.environ.setdefault("SSL_CERT_FILE", "/etc/ssl/certs/ca-certificates.crt")
 
-FW_VERSION = "2.0.1"
+FW_VERSION = "2.0.3"
 BROKER = "broker.emqx.io"
 PORT = 1883
 DEVID = "maixcam2-943c"
@@ -302,6 +302,8 @@ def default_prompt(task):
             "{\"target_visible\":true或false,\"observed\":\"一句话描述实际看到的目标与状态\","
             "\"abnormal_signs\":[\"观察到的异常迹象，没有就留空数组\"],"
             "\"ocr\":\"画面中的设备文字，没有就留空\",\"confidence\":0.0到1.0}。"
+            "只有烧焦、破损、松脱、缺失、异物等硬件物理异常才能写入abnormal_signs；"
+            "光照过曝、反光、模糊、画面不清等拍摄质量问题不要写入abnormal_signs。"
             "只有画面中明确出现任务目标时才把target_visible设为true；不是目标或看不清时设为false。不要臆造。"
             % (name, goal, guard))
 
@@ -550,6 +552,8 @@ def _repair_model_json_text(s):
     keys = "|".join(MODEL_JSON_KEYS)
     # 模型偶尔把 key 的右侧引号写丢，例如 "abnormal_signs:[]；只修已知 key。
     txt = re.sub(r'"((?:%s))\s*:' % keys, r'"\1":', txt)
+    # 少数输出把右引号错加到数组/标量值后面，例如 "abnormal_signs":[]"；去掉值后的多余引号。
+    txt = re.sub(r'(:\s*(?:\[\s*\]|true|false|null|-?\d+(?:\.\d+)?))"(?=\s*[,}])', r'\1', txt)
     # 模型偶尔输出裸 key，例如 {observed:"..."}；只在对象/逗号后修已知 key。
     txt = re.sub(r'([,{]\s*)((?:%s))\s*:' % keys, r'\1"\2":', txt)
     return txt
@@ -624,6 +628,15 @@ def as_float(v):
 
 
 NO_SIGN_RE = re.compile(r"^(无|没有|未见|未发现|未观察到|正常|良好|完好|normal|none|n/a|ok)", re.I)
+IMAGE_QUALITY_RE = re.compile(
+    r"(光照|过曝|曝光|反光|逆光|模糊|失焦|虚焦|太暗|光线|亮度|阴影|拍摄距离|分辨率|细节不可见|看不清|清晰度)",
+    re.I,
+)
+HARDWARE_DEFECT_RE = re.compile(
+    r"(烧焦|烧毁|烧坏|焦黑|冒烟|冒火|破损|损坏|裂纹|断裂|断开|松脱|松动|脱落|变形|鼓起|漏液|"
+    r"锈蚀|腐蚀|异物|污渍|短路|掉件|缺失|虚焊|断线|断针|歪斜|氧化|过热|异常发热)",
+    re.I,
+)
 NO_READING_RE = re.compile(
     r"^(无|没有|未见|未识别|未读取|不可读|不可见|看不清|无法读取|无可见|无清晰|无明确|暂无|n/a|none|empty)",
     re.I,
@@ -642,6 +655,8 @@ def clean_signs(v):
         if not s or s in ("[]", "{}"):
             continue
         if NO_SIGN_RE.search(s):
+            continue
+        if IMAGE_QUALITY_RE.search(s) and not HARDWARE_DEFECT_RE.search(s):
             continue
         out.append(s)
     return out
@@ -702,10 +717,10 @@ def judge(task, parsed, raw_text, ocr_text=""):
         if not isinstance(lamps, list):
             lamps = []
         fields["lamps"] = lamps
-        if tvis is False:
-            return {"verdict": "unknown", "level": "review", "ocr": "",
-                    "fields": fields, "note": "未识别到目标对象：指示灯。" + (observed or "")}
         if not lamps:
+            if tvis is False:
+                return {"verdict": "unknown", "level": "review", "ocr": "",
+                        "fields": fields, "note": "未识别到目标对象：指示灯。" + (observed or "")}
             return {"verdict": "unknown", "level": "review", "ocr": "",
                     "fields": fields, "note": "未识别到明确的指示灯状态，需人工复核。" + (observed or "")}
         has_red = False
@@ -824,8 +839,17 @@ def scan_once(task, session_id=""):
     kind = "ocr" if task.get("rule") == "label" else "vlm"
     raw = call_vlm(task.get("prompt", ""), kind=kind)
     if kind == "ocr":
-        ocr_text = raw.strip()
+        ocr_text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", raw).strip()
         print("[2] ocr:", ocr_text[:160].replace("\n", " "), flush=True)
+        if not re.search(r"[\w\u4e00-\u9fff]", ocr_text):
+            # OCR 模型漏识别或只回占位图时，用 VLM 做一次文字兜底，避免板卡丝印明明可见却直接空结果。
+            vraw = call_vlm(task.get("prompt", ""), kind="vlm")
+            print("[2] ocr empty -> vlm raw:", one_line(vraw, 220), flush=True)
+            parsed_v = parse_model_json(vraw)
+            if parsed_v is not None:
+                ocr_text = str(parsed_v.get("ocr") or parsed_v.get("observed") or "").strip()
+            else:
+                ocr_text = vraw.strip().strip('"').strip()
         parsed = {
             "target_visible": bool(ocr_text),
             "observed": "OCR 提取文字",

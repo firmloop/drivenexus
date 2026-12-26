@@ -9,16 +9,52 @@
       "goal": "检查画面中的开发板、控制器或电子设备：板卡与器件外观正常，无明显烧焦、破损、松脱、异物；接口连接正常。",
       "expected": "设备外观正常，无明显烧焦、破损或松脱",
       "rule": "visual",
-      "target_terms": ["PCB", "PCBA", "开发板", "控制板", "驱动板", "电路板", "板卡", "核心板", "底板", "电子模块", "芯片", "元器件", "焊点", "排针", "接线端子"],
-      "not_target_terms": ["笔记本电脑", "笔记本", "键盘", "显示器", "手机", "平板", "laptop", "notebook", "keyboard", "monitor"],
-      "prompt": "你是 DriveNexus 现场多模态巡检终端。请检查图片中裸露的 PCB/开发板、控制板、驱动板或电子模块本体（PCB、芯片、接口、元器件、排线等）。整台笔记本电脑、显示器、手机或键盘不属于巡检目标，看到这些整机时 target_visible 必须为 false，并在 observed 中写明看到的是整机而不是板卡；不要把普通文具、纸张或桌面杂物当作目标。只输出一个合法JSON对象，不要Markdown代码块，不要额外解释。格式：{\"target_visible\":true或false,\"observed\":\"一句话描述实际看到的设备外观与状态\",\"abnormal_signs\":[\"观察到的异常迹象，如烧焦/破损/松脱/异物等，没有就留空数组\"],\"ocr\":\"画面中的设备文字，没有就留空\",\"confidence\":0.0到1.0}。只有画面中明确出现开发板/控制板/驱动板或电子模块本体时才把target_visible设为true；不是目标或看不清时设为false。不要臆造。"
+      "target_terms": [
+        "PCB",
+        "PCBA",
+        "开发板",
+        "控制板",
+        "驱动板",
+        "电路板",
+        "板卡",
+        "核心板",
+        "底板",
+        "电子模块",
+        "芯片",
+        "元器件",
+        "焊点",
+        "排针",
+        "接线端子"
+      ],
+      "not_target_terms": [
+        "笔记本电脑",
+        "笔记本",
+        "键盘",
+        "显示器",
+        "手机",
+        "平板",
+        "laptop",
+        "notebook",
+        "keyboard",
+        "monitor"
+      ],
+      "prompt": "你是 DriveNexus 现场多模态巡检终端。请检查图片中裸露的 PCB/开发板、控制板、驱动板或电子模块本体（PCB、芯片、接口、元器件、排线等）。整台笔记本电脑、显示器、手机或键盘不属于巡检目标，看到这些整机时 target_visible 必须为 false，并在 observed 中写明看到的是整机而不是板卡；不要把普通文具、纸张或桌面杂物当作目标。只把烧焦、破损、松脱、缺失、异物等硬件物理异常写入 abnormal_signs；光照过曝、反光、模糊、画面不清等拍摄质量问题不要写入 abnormal_signs。只输出一个合法JSON对象，不要Markdown代码块，不要额外解释。格式：{\"target_visible\":true或false,\"observed\":\"一句话描述实际看到的设备外观与状态\",\"abnormal_signs\":[\"观察到的异常迹象，如烧焦/破损/松脱/异物等，没有就留空数组\"],\"ocr\":\"画面中的设备文字，没有就留空\",\"confidence\":0.0到1.0}。只有画面中明确出现开发板/控制板/驱动板或电子模块本体时才把target_visible设为true；不是目标或看不清时设为false。不要臆造。"
     },
     {
       "id": "label",
       "name": "设备标识 OCR 核对",
       "obj": "label",
       "goal": "提取板卡丝印、设备铭牌或平台界面标题文字，核对是否包含平台标识或器件型号（DriveNexus / DCP / HPM5E3Y / MaixCAM / Sipeed）。",
-      "expected_keywords": ["DriveNexus", "DCP", "HPM5E3Y", "MaixCAM", "Sipeed"],
+      "expected_keywords": [
+        "DriveNexus",
+        "DCP",
+        "HPM5E3Y",
+        "MaixCAM",
+        "Sipeed",
+        "STM32",
+        "STM32F103",
+        "V9.2"
+      ],
       "expected": "文字清晰可读，并包含任一平台标识或器件型号",
       "rule": "label",
       "use_ocr": true,
@@ -40,8 +76,29 @@
       "goal": "检查 USB/Type-C/排针/端子等接口与线缆连接：插接到位，无松脱、破损或裸露铜线。",
       "expected": "接口与线缆连接牢固，无破损或松脱",
       "rule": "visual",
-      "target_terms": ["插头", "插接", "端子", "排针", "排线", "线束", "连接器", "接线", "USB口", "Type-C", "杜邦线", "排母", "插座"],
-      "not_target_terms": ["笔记本电脑", "笔记本", "键盘", "laptop", "notebook", "keyboard"],
+      "target_terms": [
+        "插头",
+        "插接",
+        "端子",
+        "排针",
+        "排线",
+        "线束",
+        "连接器",
+        "接线",
+        "USB口",
+        "Type-C",
+        "杜邦线",
+        "排母",
+        "插座"
+      ],
+      "not_target_terms": [
+        "笔记本电脑",
+        "笔记本",
+        "键盘",
+        "laptop",
+        "notebook",
+        "keyboard"
+      ],
       "prompt": "你是 DriveNexus 现场多模态巡检终端。请检查图片中裸露板卡或设备上的插头、端子、排针、排线、线束和连接器连接状态（USB/Type-C/排针/端子/排线等）。整台笔记本电脑机身、键盘或屏幕不属于接口/线束巡检目标，画面中只有笔记本电脑时应将 target_visible 设为 false，不要把“电脑有接口”当作已看到目标。只输出一个合法JSON对象，不要Markdown，不要额外解释。格式：{\"target_visible\":true或false,\"observed\":\"一句话描述实际看到的接口/线缆状态\",\"abnormal_signs\":[\"松动/脱开/破损/裸露铜线等异常，没有就留空数组\"],\"ocr\":\"\",\"confidence\":0.0到1.0}。画面中没有明确接口、插头、端子或线束时target_visible设为false。不要臆造。"
     },
     {
@@ -49,7 +106,10 @@
       "name": "上位机界面核对",
       "obj": "hmi",
       "goal": "拍摄运行 Qt DriveNexus 上位机的屏幕，核对 PineCAM 巡检界面是否正常显示、关键文字是否可读、无错误弹窗。",
-      "expected_keywords": ["PineCAM", "巡检"],
+      "expected_keywords": [
+        "PineCAM",
+        "巡检"
+      ],
       "expected": "上位机 PineCAM 界面正常显示且关键文字可读",
       "rule": "label",
       "use_ocr": true,
