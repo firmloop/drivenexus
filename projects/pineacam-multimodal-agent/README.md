@@ -2,9 +2,9 @@
 
 > 所属能力域：**⑤ 边缘智能域**（非实时多模态巡检与运维终端，不接入 L3 EtherCAT 实时控制环）
 
-> **当前状态（仓内固件 2.1.0）**：板端巡检/运维代理、640×480 触摸屏界面、MQTT 双向链路与 Qt PineCAM 运维工作台已在固件 2.0.0 基线上完成实机联调（设备 `maixcam2-943c`）。2.0.1~2.0.3 补齐模型 JSON 容错、画质词过滤、整机误检拦截、低置信度复核、`lamps` 优先与 OCR 占位符回退 VLM；2.1.0 新增固定板卡身份识别规则 `board_profile` 与默认清单首项任务，采集改为 1280×960 并先跳过 10 帧稳定曝光。本地 38 项单测（12 项板卡档案 + 26 项规则）全部通过；2026-12-26 已部署 2.1.0（2.0.3 已备份）并经 MQTT 实机触发 `board_profile`：真实 STM32F103 V9.2 开发板返回 `match/normal`、`boardId=stm32f103_v92`。默认清单 `desk-v2` 现有 7 个任务：板卡身份识别、开发板/设备外观、设备标识 OCR、指示灯、接口线束、上位机界面、屏幕/仪表读数；支持单项巡检、全检、定时巡检、拍照问答、语音播报、异常处置闭环、清单下发、心跳/离线补发、历史同步与 HTML 报告导出。
+> **当前状态（仓内固件 2.2.0）**：板端巡检/运维代理、640×480 触摸屏界面、MQTT 双向链路与 Qt PineCAM 运维工作台已在固件 2.0.0 基线上完成实机联调（设备 `maixcam2-943c`）。2.0.1~2.0.3 补齐模型 JSON 容错、画质词过滤、整机误检拦截、低置信度复核、`lamps` 优先与 OCR 占位符回退 VLM；2.1.0 新增固定板卡身份识别规则 `board_profile` 与默认清单首项任务，采集改为 1280×960 并先跳过 10 帧稳定曝光；2.2.0 新增 640×480 实时取景预览（启动默认进入，顶部显示当前任务与在线状态，底部「返回任务」「切换任务」「拍照巡检」三个触摸按钮；返回任务后主界面新增「实时预览」入口，拍照前自动释放预览相机，拍完显示结果卡），用于拍照前调整板卡位置与构图。本地 39 项单测（12 项板卡档案 + 27 项规则）全部通过；2026-12-26 已部署 2.2.0（2.1.0 已备份）并实机验证：预览相机正常开启、预览帧叠加按钮清晰、预览态经 MQTT 触发 `board_profile` 时自动关闭预览并完成拍照与身份识别（真实 STM32F103 V9.2 返回 `match/normal`、`boardId=stm32f103_v92`）。默认清单 `desk-v2` 现有 7 个任务：板卡身份识别、开发板/设备外观、设备标识 OCR、指示灯、接口线束、上位机界面、屏幕/仪表读数；支持单项巡检、全检、定时巡检、拍照问答、语音播报、异常处置闭环、清单下发、心跳/离线补发、历史同步与 HTML 报告导出。
 
-> **目标收束（2026-12-26）**：DriveNexus 里的松果 CAM 不再走“通用 VLM 自动识别多块板、自动理解原理图/元器件”的叙事——镜头一次只能稳定拍一块板，VLM 也不懂原理图。新目标是**单板视觉核验终端（Golden Board Profile）**：把已有 5 块开发板的参考图、型号丝印、可见检查点和原理图出处预装成固定档案；实际核验时一次拍一块板，先确认板卡身份，再按参考档案里的固定 ROI 做 OCR/灯态/目标存在性检查；VLM 只负责拍照问答和异常描述，不参与正常/异常判定。参考档案见 [`boards/`](boards/)，当前已入仓并部署到板端 `/root/pinecam_boards/`；2.1.0 固件已接入 `board_profile` 身份识别任务并完成真实 STM32F103 实拍验证。实拍图到参考图的对齐与 ROI 逐点核验尚未实现。
+> **目标收束（2026-12-26）**：DriveNexus 里的松果 CAM 不再走“通用 VLM 自动识别多块板、自动理解原理图/元器件”的叙事——镜头一次只能稳定拍一块板，VLM 也不懂原理图。新目标是**单板视觉核验终端（Golden Board Profile）**：把已有 5 块开发板的参考图、型号丝印、可见检查点和原理图出处预装成固定档案；实际核验时一次拍一块板，先确认板卡身份，再按参考档案里的固定 ROI 做 OCR/灯态/目标存在性检查；VLM 只负责拍照问答和异常描述，不参与正常/异常判定。参考档案见 [`boards/`](boards/)，当前已入仓并部署到板端 `/root/pinecam_boards/`；2.1.0 固件已接入 `board_profile` 身份识别任务并完成真实 STM32F103 实拍验证，2.2.0 新增板端实时画面预览方便拍照前对准板卡。实拍图到参考图的对齐与 ROI 逐点核验尚未实现。
 
 ## 1. 项目简介
 
@@ -23,7 +23,7 @@
 | OCR 核对 | MiniCPM-OCR 提取文字，匹配任务 `expected_keywords`；`hmi` 任务核对 Qt 界面关键文字 | 已落地 |
 | 本地规则判定与分级 | `verdict ∈ match/review/unknown`、`level ∈ normal/review/alert` 由板端规则给出；`target_visible=false`、低置信度、疑似整机（笔记本等）非目标对象、指示灯未点亮、仪表占位读数均转 `unknown/review` | 已落地并补单测 |
 | 单项巡检与全检 | 单项 `captureNow(+taskId)`；全检 `inspectAll` 顺序执行全部任务并上报汇总 `patrol` | 已实测 |
-| 640×480 触摸屏 | 顶部任务标题与左右切换箭头、状态/待处置数/进度、最近结果与基线卡片、告警边框、底部「单项巡检」「全检」「返回主页」按钮 | 已实机运行 |
+| 640×480 触摸屏 | 启动默认进入实时取景预览（顶部任务名/在线状态，底部「返回任务」「切换任务」「拍照巡检」）；任务页含左右切换箭头、状态/待处置数/进度、结果与基线卡片、告警边框及「单项巡检」「全检全部」「实时预览」「返回主页」按钮 | 已实机运行 |
 | 定时巡检 | `setSchedule` 配置 15~3600 秒周期与启停，持久化到 `/root/pinecam_schedule.json`，到点自动全检 | 已实测 |
 | 拍照问答 | `ask` 拍照后调用 MiniCPM-V 回答现场问题，上行 `qa` 事件并在 Qt 问答记录中保存 | 已实测 |
 | 语音播报（TTS） | VoxCPM 合成 WAV 经板载扬声器播放巡检结果/处置确认；`setVoice` 开关持久化到 `/root/pinecam_config.json` | 已实测 |
@@ -53,7 +53,7 @@
 |---|---|---|
 | 主控 | 爱芯元智 AX630C：2× Cortex-A53 @1.2 GHz + 1× RISC-V E907；NPU 3.2 TOPS @INT8 / 12.8 TOPS @INT4 | 板端预处理；NPU 跑预装 YOLO / Pose 等传统算法 |
 | 摄像头 | 最高 8MP @30fps | 实物、丝印、铭牌、面板画面采集（当前拍照 1280×960 JPEG 到 `/root/shot.jpg`，先丢弃 10 帧等待曝光稳定） |
-| 显示与触摸 | 2.4 英寸 IPS 电容触摸屏，640×480 | 任务切换、状态/进度、结果卡、基线提示与巡检验证按钮 |
+| 显示与触摸 | 2.4 英寸 IPS 电容触摸屏，640×480 | 实时取景预览、任务切换、状态/进度、结果卡、基线提示与巡检验证按钮 |
 | 音频 | 双麦克风 + 板载功放 + 1W 扬声器 | TTS 播报（经 `aplay` 播放 `/root/pinecam_tts.wav`） |
 | 无线 / 连接 | Wi-Fi 6 + 蓝牙 5.4；USB 2.0 Type-C（Device / Host） | 模型 API 联网调用；MQTT 上报；USB 调试 |
 | 扩展 | PMOD 20 IO：I2C / SPI / UART / ADC / PWM | LED、舵机、传感器与预留总线对接（当前未接入应用） |
@@ -69,7 +69,7 @@
 - **模型分工**：MiniCPM-V-4.7-1B 做任务化图像理解与拍照问答，MiniCPM-OCR-1.0 做文字提取，VoxCPM 做 TTS；
 - **规则层**：板端 `parse_model_json()` 与 `judge()` 解析模型 JSON/OCR 文本，统一产出 `verdict`、`level`、`note`、`fields`；解析器容错修复缺引号/裸键/尾逗号，规则层按任务配置的 `target_terms` / `not_target_terms` 拦截“把笔记本当板卡”的误判，关键词告警与阈值比较在本地完成，模型不直接定级；
 - **并发模型**：MQTT 网络线程只入队；主线程处理下行、定时调度、触摸与绘制；采集/模型调用/发布放入后台线程，`busy` 互斥避免重复触发；
-- **屏显**：640×480 界面，左右箭头切换任务，底部「单项巡检」「全检」「返回主页」按钮；任务栏中部禁用点击避免误触；点击「返回主页」后应用清理 MQTT/触摸/显示资源并退出，由 Launcher 恢复桌面；
+- **屏显**：640×480 界面，启动默认进入 640×480 实时取景预览，顶部显示当前任务与在线状态，底部「返回任务」「切换任务」「拍照巡检」；返回任务页后可用左右箭头切换任务，底部「单项巡检」「全检全部」「实时预览」「返回主页」按钮；任务栏中部禁用点击避免误触；预览与正式拍照共用摄像头但互斥，进入巡检（含 MQTT 触发）时先关闭预览相机，拍照仍以 1280×960 + 10 帧预热采集；点击「返回主页」后应用清理预览相机、MQTT/触摸/显示资源并退出，由 Launcher 恢复桌面；
 - **持久化**：`/root/pinecam_events.jsonl`（历史）、`/root/pinecam_acks.json`（处置）、`/root/pinecam_schedule.json`（定时）、`/root/pinecam_config.json`（语音）、`/root/pinecam_outbox.jsonl`（离线补发）、`/root/pinecam_checklist.json`（清单）；
 - **启动方式**：`launcher.service` 开机自启，先进入多应用主页；Launcher 应用 `/maixapp/apps/pinecam_agent/`（`app.yaml` + `main.py` + `icon.png`）注册为「PineCAM 巡检」，点击后由 `main.py` 启动 `/root/pinecam_agent.py`。`pinecam-agent.service` 保留为手动调试 fallback，已 `disabled` 且与 `launcher.service` 冲突，不再开机抢占屏幕；
 - **TLS 说明**：精简系统 CA 证书位于 `/etc/ssl/certs/ca-certificates.crt`，应用启动时设置 `SSL_CERT_FILE` 指向该文件，保证 VoxCPM TTS 调用通过证书校验。
@@ -132,7 +132,7 @@
 | 实时性 | 非实时巡检，不进 EtherCAT 控制环 | 非实时推理，同样不替代主站实时调度 |
 | 当前状态 | 现场巡检与运维链路已落地并实测 | 备选规划待入，板上系统与部署素材待归集 |
 
-## 5. 通信协议 / 接口（固件 2.1.0）
+## 5. 通信协议 / 接口（固件 2.2.0）
 
 ### 5.1 MQTT 主题
 
@@ -161,7 +161,7 @@
 
 ```json
 {
-  "evt": "check", "deviceId": "maixcam2-943c", "firmware": "2.1.0", "checklist": "desk-v2",
+  "evt": "check", "deviceId": "maixcam2-943c", "firmware": "2.2.0", "checklist": "desk-v2",
   "taskId": "board", "taskName": "开发板/设备外观巡检", "obj": "device",
   "level": "normal", "verdict": "match", "ocr": "",
   "fields": {"observed": "画面中是一块开发板，接口连接正常…", "abnormal_signs": []},
@@ -213,7 +213,7 @@
 - 共 5 张参考图、51 个归一化 ROI 检查点（`kind=ocr/led/presence`），并附 5 张带 ROI 框的人工核对图 `overlays/`；
 - [`firmware/board_profiles.py`](firmware/board_profiles.py) 负责加载/校验 `boards.json`，并按 OCR 文本做确定性板卡身份匹配：多个候选同分或证据不足时返回 `None`，交人工在屏幕选择，**不让 VLM 猜板卡**；
 - 能力边界写死在档案里：摄像头只看型号丝印、主控/连接器/按键/跳线/继电器是否可见、LED 灯态、屏幕文字；电压电流、通信、时钟、FOC、烧录和运行状态全部属于 `electronic_only`，只能电子测试；0402/0603 小封装、焊点虚焊、芯片引脚级 AOI 不在当前能力范围；
-- 当前状态：档案已入仓并部署到 PineCAM `/root/pinecam_boards/`；`tests/test_board_profiles.py` 12 项与 `tests/test_pinecam_rules.py` 26 项共 38 项单测全部通过；2.1.0 已把 `board_profile` 接入 `pinecam_agent.py` 和默认清单，实测 1280×960 + `skip_frames(10)` 采集清晰，真实 STM32F103 V9.2 板通过 MQTT 触发返回 `match/normal`、`boardId=stm32f103_v92`（命中 `STM32F103`、`V9.2`）；**尚未**实现实拍图到参考图的对齐和 ROI 逐点实拍核验，当前只做身份确认，不把身份命中当作整板健康结论。
+- 当前状态：档案已入仓并部署到 PineCAM `/root/pinecam_boards/`；`tests/test_board_profiles.py` 12 项与 `tests/test_pinecam_rules.py` 27 项共 39 项单测全部通过；2.1.0 已把 `board_profile` 接入 `pinecam_agent.py` 和默认清单，实测 1280×960 + `skip_frames(10)` 采集清晰，真实 STM32F103 V9.2 板通过 MQTT 触发返回 `match/normal`、`boardId=stm32f103_v92`（命中 `STM32F103`、`V9.2`）；2.2.0 新增实时取景预览与任务页「实时预览」入口；**尚未**实现实拍图到参考图的对齐和 ROI 逐点实拍核验，当前只做身份确认，不把身份命中当作整板健康结论。
 
 ### 6.2 默认清单 `desk-v2`
 
@@ -282,7 +282,7 @@ systemctl is-active launcher.service pinecam-agent.service    # active / inactiv
 ```
 
 - 开机先进入 MaixCAM Launcher 多应用主页；主页可见「PineCAM 巡检」图标，点击图标由 Launcher 启动 `/root/pinecam_agent.py`；
-- 点击图标后日志应出现 `[checklist] loaded desk-v2 tasks= 7`、`[ui] display ready 640 x 480`、`[mqtt] connected rc= Success`、`[mqtt] subscribed PINECAM/DownLoad/...`；点击巡检界面底部「返回主页」应出现 `[ui] return to launcher` 并自动恢复 Launcher；
+- 点击图标后日志应出现 `[checklist] loaded desk-v2 tasks= 7`、`[ui] display ready 640 x 480`、`[ui] preview camera opened 640x480`、`[mqtt] connected rc= Success`、`[mqtt] subscribed PINECAM/DownLoad/...`；屏幕默认显示摄像头实时画面，点底部「返回任务」进入任务页，点「实时预览」可重新回到取景；点击任务页底部「返回主页」应出现 `[ui] return to launcher` 并自动恢复 Launcher；
 - `launcher.service` 与 `pinecam-agent.service` 互斥（`Conflicts=launcher.service`），不要同时运行；需要不经 Launcher 手动调试巡检界面时，先 `systemctl stop launcher.service` 再 `systemctl start pinecam-agent.service`（`Restart=always`，日志 `/root/pinecam_agent.log`），调试完切回 `systemctl stop pinecam-agent && systemctl start launcher`；
 - systemd 单元需显式设置 `LD_LIBRARY_PATH=/usr/local/lib:/usr/lib:/opt/lib:/opt/usr/lib:/soc/lib`（`pinecam-agent.service` 已带），否则导入 `maix` 会缺 `libonnxruntime.so.1`；
 - TTS 依赖 `SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt`（代理启动时已设置），并需板端已绑定 ModelBest 凭证。
@@ -304,6 +304,7 @@ systemctl is-active launcher.service pinecam-agent.service    # active / inactiv
 - **2.0.1 规则层修订（2026-12-26）**：`python tests/test_pinecam_rules.py` 16 项全部通过；覆盖真实 `meter` 畸形 JSON 修复与 `scan_once` 集成、笔记本整机/端口误检拦截、低置信度转复核、指示灯绿色未点亮、仪表占位读数、目标不可见、OCR 关键词与读数阈值；`pinecam_agent.py`、`pinecam_checklist.json` 与 `launcher_app/app.yaml` 已同步到 `maixcam2-943c`（2.0.0 已备份），板端启动日志打印 `fw 2.0.1`，Qt 状态条显示固件 2.0.1 在线；对亮屏笔记本执行 `board` 单项巡检返回 `unknown/review`（`target_visible=false`），不再误判为 `normal/match`；
 - **2.0.2 真实板卡规则修订（2026-12-26）**：针对真实 STM32F103 板全检 0 正常/6 待复核暴露的问题，补齐 `abnormal_signs":[]"` 多余引号 JSON 修复、过滤光照/过曝/反光/模糊等纯拍摄画质描述（保留烧焦/破损/松脱等硬件缺陷）、显式 `lamps` 在 `target_visible=false` 时仍按灯态判定、`board` 提示词声明拍摄质量问题不写入异常、`label` 关键词补入 `STM32`/`STM32F103`/`V9.2`、OCR 为空时回退 VLM 提取文字；单测扩充到 20 项并全部通过；
 - **2.0.3 OCR 占位图兜底（已部署并实机复测，2026-12-26）**：实测发现 OCR 模型会返回 `![image]()` 占位符而非空串，2.0.3 先将 Markdown 图片占位符剔除再判断是否为空，并回退 VLM；2.0.3 已部署到 `maixcam2-943c`（2.0.1/2.0.2 均有备份），Qt 状态条显示固件 2.0.3 在线；
+- **2.2.0 实时取景预览（已部署并实机验证，2026-12-26）**：`pinecam_agent.py` 增加 640×480 实时预览模式：启动默认在屏幕上实时显示摄像头画面，顶部叠加当前任务与在线状态，底部提供「返回任务」「切换任务」「拍照巡检」三个触摸按钮；任务页底部扩充为「单项巡检」「全检全部」「实时预览」「返回主页」四个按钮。预览相机与 1280×960 正式拍照共用摄像头并以 `PREVIEW_LOCK` + `close_preview_camera()` 互斥，任何巡检触发（触摸或 MQTT/定时）进入 busy 前先释放预览相机；预览打开失败时显示「摄像头预览不可用」并每 2 秒重试。部署前已将 2.1.0 备份到 `/root/pinecam_backup_2.1.0_20261226/`。实机验证：服务启动日志输出 `[ui] preview camera opened 640x480`，抓取预览帧与主界面帧核对叠加文字/按钮布局清晰、画面为真实开发板；在预览状态下经 MQTT 触发 `board_profile`，日志出现 `[ui] preview off while busy`，随后 1280×960 拍照成功并在 6.7 秒返回 `match/normal`、`boardId=stm32f103_v92`，证明预览与正式采集的相机切换正常；本地 39 项单测（12 + 27，含预览相机先关闭再拍照的回归用例）全部通过；
 - **2.1.0 单板身份识别接入（已部署并通过 MQTT 实机触发，2026-12-26）**：`pinecam_agent.py` 增加 `board_profile` 规则与 `load_board_profiles_cached()`，采集改为 `camera.Camera(1280, 960)` + `skip_frames(10)`；默认清单 `desk-v2` 新增首项 `board_profile`（共 7 任务），`launcher_app/app.yaml` 同步 2.1.0；38 项本地单测通过（含两项新增模型 JSON 容错：真实 `board` 日志出现 `OLED 显示 "Modbus Control"、...` 的值内未转义双引号，新增 `_escape_inner_quotes` 按 JSON 结构边界只转义字符串内部引号；真实 `board` 日志还出现模型输出过长在 `ocr` 字段中途截断，新增 `_close_truncated_json`，仅在 `observed`/`abnormal_signs` 已存在时才闭合字符串和括号做兜底解析）；部署前已备份 2.0.3 到 `/root/pinecam_backup_2.0.3_20261226/`。实测日志 `[checklist] loaded desk-v2 tasks= 7`，MQTT 下发 `{"setTask":"board_profile","captureNow":true}` 后 6.2 秒返回 `match/normal`、`boardId=stm32f103_v92`（OCR 命中 `STM32F103`、`V9.2`），板端 TTS 播报“板卡身份识别（固定参考档案），正常。”；结果注明“只完成身份匹配，ROI 实拍核验尚未对齐”；补上模型 JSON 值内引号/输出截断容错后再次经 MQTT 触发 `board`，3.6 秒返回 `match/normal`（VLM 描述“一张 blue PCB 开发板…外观完整无严重破损”，OCR 读到 `STM32F103 V9.2`），说明 1280×960 采集下既有外观任务也可正常解析；
 - **真实 STM32F103 V9.2 开发板全检实测（2.0.3，2026-12-26 16:49:45~16:50:05）**：`board` 正常/核对一致（OCR `STM32F103 V9.2`，`abnormal_signs=[]`）；`label` 正常/核对一致（OCR 命中 `STM32`、`STM32F103`、`V9.2`）；`lamp` 正常/核对一致（绿色指示灯正常）；`port` 待复核/不确定（未接线缆，画面仅单块电路板）；`hmi` 待复核/需关注（摄像头未对准 Qt 上位机界面，OCR 读到板卡丝印而非 `PineCAM`/`巡检`）；`meter` 待复核/不确定（板载屏幕未点亮）。全检共 6 项：正常 3、待复核 3、告警 0、不确定 2，耗时 23.2 秒；
 - **已通过 MQTT 实机验证**：

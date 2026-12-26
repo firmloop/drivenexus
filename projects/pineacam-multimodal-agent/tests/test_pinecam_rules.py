@@ -299,7 +299,7 @@ class JudgeTests(unittest.TestCase):
             evt = agent.scan_once(task, "S-TEST")
         finally:
             agent.take_photo, agent.call_vlm = orig_photo, orig_vlm
-        self.assertEqual(evt["firmware"], "2.1.0")
+        self.assertEqual(evt["firmware"], "2.2.0")
         self.assertEqual((evt["verdict"], evt["level"]), ("unknown", "review"))
         self.assertEqual(evt["fields"]["reading"], "无可见数值或文字")
         self.assertEqual(evt["fields"]["confidence"], 0.0)
@@ -431,6 +431,49 @@ class JudgeTests(unittest.TestCase):
         self.assertIn(("camera", 1280, 960), calls)
         self.assertIn(("skip", 10), calls)
         self.assertIn(("close",), calls)
+
+    def test_take_photo_closes_live_preview_camera_before_capture(self):
+        events = []
+        class FakePreviewCam:
+            def close(self):
+                events.append("preview-close")
+        class FakeImg:
+            def to_jpeg(self, quality):
+                class Buf:
+                    def to_bytes(self):
+                        return b"fake-jpeg"
+                return Buf()
+        class FakeCam:
+            def __init__(self, w, h):
+                events.append(("camera", w, h))
+            def skip_frames(self, n):
+                pass
+            def read(self):
+                return FakeImg()
+            def close(self):
+                events.append("capture-close")
+        cam_mod = agent.camera
+        had_camera = hasattr(cam_mod, "Camera")
+        orig_camera = getattr(cam_mod, "Camera", None)
+        orig_shot = agent.SHOT
+        orig_preview = agent.PREVIEW_CAM
+        cam_mod.Camera = FakeCam
+        agent.PREVIEW_CAM = FakePreviewCam()
+        with tempfile.TemporaryDirectory() as td:
+            agent.SHOT = str(Path(td) / "shot.jpg")
+            try:
+                data = agent.take_photo()
+            finally:
+                if had_camera:
+                    cam_mod.Camera = orig_camera
+                else:
+                    delattr(cam_mod, "Camera")
+                agent.SHOT = orig_shot
+                agent.PREVIEW_CAM = orig_preview
+        self.assertEqual(data, b"fake-jpeg")
+        self.assertEqual(events[0], "preview-close")
+        self.assertIn(("camera", 1280, 960), events)
+        self.assertIsNone(agent.PREVIEW_CAM)
 
 
 if __name__ == "__main__":

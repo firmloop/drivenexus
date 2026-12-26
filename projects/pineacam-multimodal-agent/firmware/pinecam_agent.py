@@ -32,7 +32,7 @@ except Exception:
 if os.path.exists("/etc/ssl/certs/ca-certificates.crt"):
     os.environ.setdefault("SSL_CERT_FILE", "/etc/ssl/certs/ca-certificates.crt")
 
-FW_VERSION = "2.1.0"
+FW_VERSION = "2.2.0"
 BROKER = "broker.emqx.io"
 PORT = 1883
 DEVID = "maixcam2-943c"
@@ -42,6 +42,9 @@ SHOT = "/root/shot.jpg"
 CAPTURE_WIDTH = 1280
 CAPTURE_HEIGHT = 960
 CAPTURE_WARMUP_FRAMES = 10
+PREVIEW_WIDTH = 640
+PREVIEW_HEIGHT = 480
+PREVIEW_WARMUP_FRAMES = 10
 BOARD_PROFILES_PATH = "/root/pinecam_boards/boards.json"
 VLM = "/root/pinecam_vlm.py"
 CHECKLIST_PATH = "/root/pinecam_checklist.json"
@@ -92,6 +95,8 @@ STATE = {
 
 screen = None
 touch = None
+PREVIEW_CAM = None
+PREVIEW_LOCK = threading.Lock()
 canvas = None
 W, H = 640, 480
 BTN_Y = 362
@@ -525,6 +530,8 @@ def call_vlm(prompt, kind="vlm"):
 
 
 def take_photo():
+    # 实时预览可能占着摄像头，正式拍照前先释放，避免两路 Camera 同时打开。
+    close_preview_camera()
     cam = camera.Camera(CAPTURE_WIDTH, CAPTURE_HEIGHT)
     try:
         # 第一帧自动曝光尚未稳定，直接读取会得到过曝黄图；先丢弃若干帧再拍。
@@ -1707,6 +1714,83 @@ def draw_badge(c, x, y, text, color, w=92, h=30, scale=0.54):
     c.draw_string(x + max(2, (w - tw) // 2), y + 5, text, BG, scale=scale)
 
 
+def close_preview_camera():
+    global PREVIEW_CAM
+    with PREVIEW_LOCK:
+        cam = PREVIEW_CAM
+        PREVIEW_CAM = None
+    if cam is not None:
+        try:
+            cam.close()
+        except Exception as e:
+            print("[ui] preview close failed:", repr(e), flush=True)
+
+
+def draw_preview_overlay(c, task_idx, connected):
+    """Draw title bar and bottom buttons on a live camera frame or canvas."""
+    task_idx = max(0, min(task_idx, len(TASKS) - 1))
+    task = TASKS[task_idx] if TASKS else {}
+    # top bar
+    c.draw_rect(0, 0, W, 40, BG, thickness=-1)
+    c.draw_rect(0, 40, W, 1, ACCENT, thickness=-1)
+    title = "实时画面 · [%d/%d] %s" % (
+        task_idx + 1, len(TASKS), task.get("name", ""))
+    c.draw_string(12, 6, fit_text(title, W - 120, 0.52), FG, scale=0.52)
+    status_txt = "在线" if connected else "离线"
+    tw = text_w(status_txt, 0.40)
+    c.draw_circle(W - 18 - tw - 10, 12, 4, GREEN if connected else AMBER, thickness=-1)
+    c.draw_string(W - 14 - tw, 5, status_txt, SUBTEXT, scale=0.40)
+    # bottom bar
+    c.draw_rect(0, H - 74, W, 74, BG, thickness=-1)
+    c.draw_rect(0, H - 74, W, 1, ACCENT, thickness=-1)
+    btn_y = H - 66
+    btn_h = 58
+    btn_w = 197
+    for bx, label, col in (
+        (16, "返回任务", SECOND),
+        (221, "切换任务", MUTED),
+        (426, "拍照巡检", ACCENT),
+    ):
+        c.draw_rect(bx, btn_y, btn_w, btn_h, col, thickness=-1)
+        tw = text_w(label, 0.82)
+        c.draw_string(bx + (btn_w - tw) // 2, btn_y + 12, label, FG, scale=0.82)
+
+
+def paint_preview_error(err, task_idx, connected):
+    if screen is None:
+        return
+    c = canvas
+    c.draw_rect(0, 0, W, H, BG, thickness=-1)
+    draw_preview_overlay(c, task_idx, connected)
+    draw_centered(c, "摄像头预览不可用", H // 2 - 36, RED, 0.86)
+    lines = wrap_text(err, W - 80, 0.54, 3)
+    y = H // 2 + 8
+    for line in lines:
+        draw_centered(c, line, y, SUBTEXT, 0.54)
+        y += 24
+    screen.show(c)
+
+
+def show_live_preview(task_idx, connected):
+    global PREVIEW_CAM
+    try:
+        with PREVIEW_LOCK:
+            if PREVIEW_CAM is None:
+                cam = camera.Camera(PREVIEW_WIDTH, PREVIEW_HEIGHT)
+                if PREVIEW_WARMUP_FRAMES > 0 and hasattr(cam, "skip_frames"):
+                    cam.skip_frames(PREVIEW_WARMUP_FRAMES)
+                PREVIEW_CAM = cam
+                print("[ui] preview camera opened %dx%d" % (PREVIEW_WIDTH, PREVIEW_HEIGHT), flush=True)
+            img = PREVIEW_CAM.read()
+    except Exception as e:
+        close_preview_camera()
+        print("[ui] preview failed:", repr(e), flush=True)
+        return False, str(e)
+    draw_preview_overlay(img, task_idx, connected)
+    screen.show(img)
+    return True, ""
+
+
 def paint(snap):
     if screen is None or not TASKS:
         return
@@ -1867,19 +1951,23 @@ def paint(snap):
                 c.draw_string(28, card_y + card_h - 28, fit_text("基线: " + exp, W - 56, 0.44),
                               SUBTEXT, scale=0.44)
 
-    # bottom buttons: single inspect / inspect all / return to launcher
-    btn_w = 197
+    # bottom buttons: single inspect / inspect all / live preview / return to launcher
+    btn_w = 146
+    btn_h = BTN_H
     left_color = MUTED if busy else ACCENT
     right_color = MUTED if busy else SECOND
-    c.draw_rect(16, BTN_Y, btn_w, BTN_H, left_color, thickness=-1)
-    c.draw_rect(221, BTN_Y, btn_w, BTN_H, right_color, thickness=-1)
-    c.draw_rect(426, BTN_Y, btn_w, BTN_H, SECOND, thickness=-1)
+    preview_color = MUTED if busy else SECOND
+    for bx, col in ((16, left_color), (170, right_color),
+                    (324, preview_color), (478, SECOND)):
+        c.draw_rect(bx, BTN_Y, btn_w, btn_h, col, thickness=-1)
     ltxt = "单项巡检" if not busy else "巡检中…"
     rtxt = "全检全部" if not busy else "请稍候…"
+    ptxt = "实时预览"
     ttxt = "返回主页"
-    c.draw_string(16 + (btn_w - text_w(ltxt, 0.92)) // 2, BTN_Y + 26, ltxt, FG, scale=0.92)
-    c.draw_string(221 + (btn_w - text_w(rtxt, 0.92)) // 2, BTN_Y + 26, rtxt, FG, scale=0.92)
-    c.draw_string(426 + (btn_w - text_w(ttxt, 0.92)) // 2, BTN_Y + 26, ttxt, FG, scale=0.92)
+    c.draw_string(16 + (btn_w - text_w(ltxt, 0.82)) // 2, BTN_Y + 28, ltxt, FG, scale=0.82)
+    c.draw_string(170 + (btn_w - text_w(rtxt, 0.82)) // 2, BTN_Y + 28, rtxt, FG, scale=0.82)
+    c.draw_string(324 + (btn_w - text_w(ptxt, 0.82)) // 2, BTN_Y + 28, ptxt, FG, scale=0.82)
+    c.draw_string(478 + (btn_w - text_w(ttxt, 0.82)) // 2, BTN_Y + 28, ttxt, FG, scale=0.82)
     screen.show(c)
 
 
@@ -1933,6 +2021,10 @@ def main():
     print("[mqtt] waiting for commands on", TOPIC_DOWN, "fw", FW_VERSION, flush=True)
 
     last_snap = None
+    preview_mode = True
+    preview_err = ""
+    preview_retry_at = 0.0
+    last_preview_sig = None
     was_pressed = False
     sim_done = False
     start_t = time.time()
@@ -2048,7 +2140,25 @@ def main():
                     print("[ui] tap x=%s y=%s" % (x, y), flush=True)
                     with STATE_LOCK:
                         bz = STATE["busy"]
-                    if 48 <= y <= 104 and 16 <= x <= 64:
+                    if preview_mode:
+                        if 414 <= y <= 472 and 16 <= x <= 213:
+                            preview_mode = False
+                            close_preview_camera()
+                            last_snap = None
+                            print("[ui] preview -> task ui", flush=True)
+                        elif 414 <= y <= 472 and 221 <= x <= 418:
+                            if not bz:
+                                task_idx = (task_idx + 1) % len(TASKS)
+                                update_state(task_idx=task_idx, last_error="", publish_error="")
+                                print("[ui] preview task ->", TASKS[task_idx].get("id"), flush=True)
+                        elif 414 <= y <= 472 and 426 <= x <= 623:
+                            if not bz:
+                                preview_mode = False
+                                close_preview_camera()
+                                last_snap = None
+                                print("[ui] preview capture ->", TASKS[task_idx].get("id"), flush=True)
+                                trigger_inspect("屏幕触摸", TASKS[task_idx])
+                    elif 48 <= y <= 104 and 16 <= x <= 64:
                         if not bz:
                             task_idx = (task_idx - 1) % len(TASKS)
                             update_state(task_idx=task_idx, last_error="", publish_error="")
@@ -2058,11 +2168,18 @@ def main():
                             task_idx = (task_idx + 1) % len(TASKS)
                             update_state(task_idx=task_idx, last_error="", publish_error="")
                             print("[ui] task ->", TASKS[task_idx].get("id"), flush=True)
-                    elif BTN_Y <= y <= BTN_Y + BTN_H and 16 <= x <= 213:
+                    elif BTN_Y <= y <= BTN_Y + BTN_H and 16 <= x <= 162:
                         trigger_inspect("屏幕触摸", TASKS[task_idx])
-                    elif BTN_Y <= y <= BTN_Y + BTN_H and 221 <= x <= 418:
+                    elif BTN_Y <= y <= BTN_Y + BTN_H and 170 <= x <= 316:
                         trigger_inspect_all("屏幕触摸")
-                    elif BTN_Y <= y <= BTN_Y + BTN_H and 426 <= x <= 623:
+                    elif BTN_Y <= y <= BTN_Y + BTN_H and 324 <= x <= 470:
+                        if not bz:
+                            preview_mode = True
+                            preview_err = ""
+                            preview_retry_at = 0.0
+                            last_snap = None
+                            print("[ui] preview mode on", flush=True)
+                    elif BTN_Y <= y <= BTN_Y + BTN_H and 478 <= x <= 624:
                         print("[ui] return to launcher", flush=True)
                         STOP.set()
                     was_pressed = True
@@ -2083,7 +2200,33 @@ def main():
                     STATE["voice_enabled"], STATE["schedule_enabled"],
                     STATE["schedule_interval"],
                 )
-            if screen is not None and snap != last_snap:
+                busy_snap = bool(STATE["busy"])
+            if preview_mode and busy_snap:
+                preview_mode = False
+                close_preview_camera()
+                last_snap = None
+                print("[ui] preview off while busy", flush=True)
+            if screen is not None and preview_mode and not busy_snap:
+                now = time.time()
+                if now >= preview_retry_at:
+                    ok, perr = show_live_preview(task_idx, connected)
+                    if ok:
+                        preview_err = ""
+                    else:
+                        preview_err = perr
+                        preview_retry_at = now + 2.0
+                if preview_err:
+                    sig = (task_idx, connected, preview_err)
+                    if sig != last_preview_sig:
+                        try:
+                            paint_preview_error(preview_err, task_idx, connected)
+                        except Exception as e:
+                            print("[ui] preview error paint failed:", repr(e), flush=True)
+                        last_preview_sig = sig
+                else:
+                    last_preview_sig = None
+                last_snap = None
+            elif screen is not None and snap != last_snap:
                 try:
                     paint(snap)
                 except Exception as e:
@@ -2092,6 +2235,7 @@ def main():
             time.sleep(0.04)
     finally:
         STOP.set()
+        close_preview_camera()
         try:
             client.loop_stop()
             client.disconnect()

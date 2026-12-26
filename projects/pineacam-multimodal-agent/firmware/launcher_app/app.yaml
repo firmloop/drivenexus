@@ -1,7 +1,7 @@
 id: pinecam_agent
 name: PineCAM Inspector
 name[zh]: PineCAM 巡检
-version: 2.1.0
+version: 2.2.0
 icon: icon.png
 author: DriveNexus
 desc: PineCAM single-board visual verification terminal
