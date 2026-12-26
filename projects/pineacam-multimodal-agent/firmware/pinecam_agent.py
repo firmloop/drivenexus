@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PineCAM v3 multimodal inspection & operations terminal (firmware 2.0.0).
+"""PineCAM v3 multimodal inspection & operations terminal (firmware 2.0.1).
 
 Board side: checklist-driven VLM/OCR inspection, local rule grading, full patrol,
 scheduled patrol, alarm acknowledgement, photo Q&A, TTS voice feedback, touchscreen UI,
@@ -27,7 +27,7 @@ import paho.mqtt.client as mqtt
 if os.path.exists("/etc/ssl/certs/ca-certificates.crt"):
     os.environ.setdefault("SSL_CERT_FILE", "/etc/ssl/certs/ca-certificates.crt")
 
-FW_VERSION = "2.0.0"
+FW_VERSION = "2.0.1"
 BROKER = "broker.emqx.io"
 PORT = 1883
 DEVID = "maixcam2-943c"
@@ -108,6 +108,22 @@ ALERT_WORDS = [
     "虚接", "短路", "过压", "欠压", "异味", "smoke", "burn", "spark", "damage",
     "broken", "loose", "leak", "crack",
 ]
+
+# 防止整机电脑/桌面无关对象被模型当成“板卡/接口”而误判为正常。
+TARGET_GUARD_TERMS = {
+    "device": [
+        "pcb", "pcba", "开发板", "控制板", "驱动板", "电路板", "板卡", "核心板",
+        "底板", "电子模块", "芯片", "元器件", "焊点", "排针", "接线端子",
+    ],
+    "port": [
+        "插头", "插接", "端子", "排针", "排线", "线束", "连接器", "接线",
+        "usb口", "type-c", "type c", "杜邦线", "排母", "插座",
+    ],
+}
+NOT_TARGET_GUARD_TERMS = {
+    "device": ["笔记本电脑", "笔记本", "键盘", "显示器", "手机", "平板", "laptop", "notebook", "keyboard", "monitor"],
+    "port": ["笔记本电脑", "笔记本", "键盘", "laptop", "notebook", "keyboard"],
+}
 
 DEFAULT_TASKS = [
     {
@@ -254,9 +270,10 @@ def init_colors():
 
 def default_prompt(task):
     rule = task.get("rule", "visual")
+    obj = str(task.get("obj", "")).strip().lower()
     if rule == "label":
         return ("请识别并输出图片中设备铭牌、板卡丝印或界面标题上的文字，保持原有行序，"
-                "不要解释，不要补全看不清的字。")
+                "不要解释，不要补全看不清的字。画面中没有相关文字时输出空字符串。")
     if rule == "lamp":
         return ("你是 DriveNexus 现场多模态巡检终端。请检查图片中清晰可见的设备指示灯、状态灯或圆形灯态指示。"
                 "只输出一个JSON对象，不要Markdown，不要额外解释。格式："
@@ -273,13 +290,20 @@ def default_prompt(task):
                 "没有明确仪表/设备读数时target_visible设为false。不要臆造读数。")
     name = task.get("name", "目标检查")
     goal = task.get("goal", "检查画面中的目标设备外观与连接状态。")
-    return ("你是 DriveNexus 现场多模态巡检终端。当前任务：%s。%s "
-            "只输出一个JSON对象，不要Markdown代码块，不要额外解释。格式："
+    guard = ""
+    if obj == "device":
+        guard = ("只检查裸露的 PCB/开发板、控制板、驱动板或电子模块本体；整台笔记本电脑、显示器、手机或键盘不属于巡检目标，"
+                 "看到这些整机时 target_visible 必须为 false，并在 observed 中写明看到的是整机而不是板卡。")
+    elif obj == "port":
+        guard = ("只检查裸露板卡或设备上的插头、端子、排针、排线、线束和连接器；整台笔记本电脑机身、键盘或屏幕不属于接口/线束目标，"
+                 "画面中只有笔记本电脑时应将 target_visible 设为 false，不要把“电脑有接口”当作已看到目标。")
+    return ("你是 DriveNexus 现场多模态巡检终端。当前任务：%s。%s%s "
+            "只输出一个合法JSON对象，不要Markdown代码块，不要额外解释。格式："
             "{\"target_visible\":true或false,\"observed\":\"一句话描述实际看到的目标与状态\","
             "\"abnormal_signs\":[\"观察到的异常迹象，没有就留空数组\"],"
             "\"ocr\":\"画面中的设备文字，没有就留空\",\"confidence\":0.0到1.0}。"
             "只有画面中明确出现任务目标时才把target_visible设为true；不是目标或看不清时设为false。不要臆造。"
-            % (name, goal))
+            % (name, goal, guard))
 
 
 def normalize_task(raw):
@@ -306,11 +330,16 @@ def normalize_task(raw):
     }
     if rule in ("label", "lamp", "meter"):
         t["use_ocr"] = (rule == "label")
-    kws = raw.get("expected_keywords")
-    if isinstance(kws, str):
-        kws = [x.strip() for x in re.split(r"[,，;；\n]+", kws) if x.strip()]
-    if isinstance(kws, list) and kws:
-        t["expected_keywords"] = [str(x).strip() for x in kws if str(x).strip()]
+    for key in ("expected_keywords", "target_terms", "not_target_terms"):
+        kws = raw.get(key)
+        if isinstance(kws, str):
+            kws = [x.strip() for x in re.split(r"[,，;；\n]+", kws) if x.strip()]
+        if isinstance(kws, list) and kws:
+            t[key] = [str(x).strip() for x in kws if str(x).strip()]
+    if t["obj"] in TARGET_GUARD_TERMS and "target_terms" not in t:
+        t["target_terms"] = list(TARGET_GUARD_TERMS[t["obj"]])
+    if t["obj"] in NOT_TARGET_GUARD_TERMS and "not_target_terms" not in t:
+        t["not_target_terms"] = list(NOT_TARGET_GUARD_TERMS[t["obj"]])
     for key in ("min", "max"):
         val = raw.get(key)
         if val not in (None, ""):
@@ -491,32 +520,81 @@ def take_photo():
     return jpeg
 
 
+MODEL_JSON_KEYS = (
+    "target_visible", "observed", "summary", "abnormal_signs", "ocr", "confidence",
+    "reading", "unit", "lamps", "color", "state",
+)
+
+
+def _try_json_dict(s):
+    for kwargs in ({}, {"strict": False}):
+        try:
+            v = json.loads(s, **kwargs)
+            if isinstance(v, dict):
+                return v
+        except Exception:
+            pass
+    return None
+
+
+def _repair_model_json_text(s):
+    txt = s.strip()
+    if txt.startswith("```"):
+        lines = txt.splitlines()
+        if lines and lines[0].strip().startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].strip().startswith("```"):
+            lines = lines[:-1]
+        txt = "\n".join(lines).strip()
+    txt = re.sub(r",\s*([}\]])", r"\1", txt)
+    keys = "|".join(MODEL_JSON_KEYS)
+    # 模型偶尔把 key 的右侧引号写丢，例如 "abnormal_signs:[]；只修已知 key。
+    txt = re.sub(r'"((?:%s))\s*:' % keys, r'"\1":', txt)
+    # 模型偶尔输出裸 key，例如 {observed:"..."}；只在对象/逗号后修已知 key。
+    txt = re.sub(r'([,{]\s*)((?:%s))\s*:' % keys, r'\1"\2":', txt)
+    return txt
+
+
 def parse_model_json(text):
     if not isinstance(text, str):
         return None
     s = text.strip()
+    if not s:
+        return None
+    candidates = [s]
     if s.startswith("```"):
         lines = s.splitlines()
         if lines and lines[0].strip().startswith("```"):
             lines = lines[1:]
         if lines and lines[-1].strip().startswith("```"):
             lines = lines[:-1]
-        s = "\n".join(lines).strip()
-    try:
-        v = json.loads(s)
-        if isinstance(v, dict):
-            return v
-    except Exception:
-        pass
+        candidates.append("\n".join(lines).strip())
     i = s.find("{")
     j = s.rfind("}")
     if i >= 0 and j > i:
-        try:
-            v = json.loads(s[i:j + 1])
-            if isinstance(v, dict):
+        candidates.append(s[i:j + 1])
+    seen = set()
+    for cand in candidates:
+        if not cand or cand in seen:
+            continue
+        seen.add(cand)
+        v = _try_json_dict(cand)
+        if v is not None:
+            return v
+    for cand in list(seen):
+        rep = _repair_model_json_text(cand)
+        if not rep or rep in seen:
+            continue
+        seen.add(rep)
+        v = _try_json_dict(rep)
+        if v is not None:
+            return v
+        i2 = rep.find("{")
+        j2 = rep.rfind("}")
+        if i2 >= 0 and j2 > i2:
+            v = _try_json_dict(rep[i2:j2 + 1])
+            if v is not None:
                 return v
-        except Exception:
-            pass
     return None
 
 
@@ -535,7 +613,21 @@ def as_bool(v):
     return bool(v)
 
 
+def as_float(v):
+    try:
+        f = float(v)
+    except Exception:
+        return None
+    if f != f:
+        return None
+    return max(0.0, min(1.0, f))
+
+
 NO_SIGN_RE = re.compile(r"^(无|没有|未见|未发现|未观察到|正常|良好|完好|normal|none|n/a|ok)", re.I)
+NO_READING_RE = re.compile(
+    r"^(无|没有|未见|未识别|未读取|不可读|不可见|看不清|无法读取|无可见|无清晰|无明确|暂无|n/a|none|empty)",
+    re.I,
+)
 
 
 def clean_signs(v):
@@ -568,13 +660,18 @@ def judge(task, parsed, raw_text, ocr_text=""):
             "verdict": "unknown",
             "level": "review",
             "ocr": ocr_text[:800],
-            "fields": {},
-            "note": "模型未返回结构化结果，需人工复核：" + one_line(raw_text, 160),
+            "fields": {"raw_excerpt": one_line(raw_text, 240)},
+            "note": "模型未返回合法结构化结果，需人工复核：" + one_line(raw_text, 220),
         }
     tvis = as_bool(parsed.get("target_visible")) if "target_visible" in parsed else None
     observed = one_line(parsed.get("observed") or parsed.get("summary") or "", 180)
     signs = clean_signs(parsed.get("abnormal_signs"))
+    conf = as_float(parsed.get("confidence"))
     fields = {"observed": observed, "abnormal_signs": signs}
+    if "target_visible" in parsed:
+        fields["target_visible"] = tvis
+    if conf is not None:
+        fields["confidence"] = conf
 
     if rule == "label":
         text = (ocr_text or str(parsed.get("ocr") or "")).strip()
@@ -611,25 +708,68 @@ def judge(task, parsed, raw_text, ocr_text=""):
         if not lamps:
             return {"verdict": "unknown", "level": "review", "ocr": "",
                     "fields": fields, "note": "未识别到明确的指示灯状态，需人工复核。" + (observed or "")}
+        has_red = False
+        has_amber = False
+        has_green = False
+        lit_green = False
+        all_off = True
+        for lamp in lamps:
+            if isinstance(lamp, dict):
+                color = str(lamp.get("color", "")).strip().lower()
+                state = str(lamp.get("state", "")).strip().lower()
+            else:
+                color, state = str(lamp).strip().lower(), ""
+            if "red" in color or "红" in color:
+                has_red = True
+            if "amber" in color or "yellow" in color or "黄" in color:
+                has_amber = True
+            is_green = ("green" in color) or ("绿" in color)
+            is_lit = state in ("on", "lit", "steady", "常亮", "亮", "blinking", "闪烁")
+            if is_green:
+                has_green = True
+                if is_lit:
+                    lit_green = True
+            is_off = (not state or state in ("off", "熄灭", "灭")) and (not color or color in ("off", "熄灭", "灭"))
+            if state in ("on", "lit", "steady", "常亮", "亮", "blinking", "闪烁"):
+                is_off = False
+            if not is_off:
+                all_off = False
         lamp_text = json.dumps(lamps, ensure_ascii=False).lower()
-        if ("red" in lamp_text) or ("红" in lamp_text):
+        if has_red:
             return {"verdict": "review", "level": "alert", "ocr": "",
                     "fields": fields, "note": "发现红色告警指示：" + one_line(observed or lamp_text, 100)}
-        if ("amber" in lamp_text) or ("yellow" in lamp_text) or ("黄" in lamp_text):
+        if has_amber:
             return {"verdict": "review", "level": "review", "ocr": "",
                     "fields": fields, "note": "发现黄色/琥珀色指示，需关注：" + one_line(observed or lamp_text, 100)}
-        if ("green" in lamp_text) or ("绿" in lamp_text):
+        if lit_green:
             return {"verdict": "match", "level": "normal", "ocr": "",
                     "fields": fields, "note": "指示灯绿色状态正常：" + one_line(observed or lamp_text, 100)}
+        if has_green:
+            return {"verdict": "review", "level": "review", "ocr": "",
+                    "fields": fields, "note": "指示灯为绿色但未确认点亮/常亮，需人工复核：" + one_line(observed or lamp_text, 100)}
+        if all_off:
+            return {"verdict": "review", "level": "review", "ocr": "",
+                    "fields": fields, "note": "指示灯处于熄灭/无明确灯态，需人工复核：" + one_line(observed or lamp_text, 100)}
         return {"verdict": "review", "level": "review", "ocr": "",
                 "fields": fields, "note": "指示灯状态不在预期范围：" + one_line(observed or lamp_text, 100)}
 
     if rule == "meter":
         reading = str(parsed.get("reading") or ocr_text or "").strip()
         fields["reading"] = reading
-        if not reading:
+        if tvis is False:
+            note = "未识别到目标对象：仪表/屏幕。"
+            if observed:
+                note += observed
             return {"verdict": "unknown", "level": "review", "ocr": ocr_text[:800],
-                    "fields": fields, "note": "未读取到明确仪表读数，需人工复核。"}
+                    "fields": fields, "note": note}
+        if not reading or NO_READING_RE.search(reading):
+            note = "未读取到明确仪表读数，需人工复核。"
+            if observed:
+                note += observed
+            elif reading:
+                note += one_line(reading, 80)
+            return {"verdict": "unknown", "level": "review", "ocr": ocr_text[:800],
+                    "fields": fields, "note": note}
         m = re.search(r"-?\d+(?:\.\d+)?", reading)
         num = float(m.group()) if m else None
         lo = task.get("min")
@@ -653,6 +793,22 @@ def judge(task, parsed, raw_text, ocr_text=""):
                 "ocr": str(parsed.get("ocr") or "")[:800], "fields": fields,
                 "note": "发现异常迹象：" + "；".join(signs[:3]) + (("。" + observed) if observed else "")}
     if tvis is True:
+        obs_low = observed.lower()
+        neg_terms = [str(x) for x in (task.get("not_target_terms") or []) if str(x).strip()]
+        pos_terms = [str(x) for x in (task.get("target_terms") or []) if str(x).strip()]
+        if observed and neg_terms and pos_terms:
+            hit_neg = [x for x in neg_terms if x.lower() in obs_low]
+            hit_pos = [x for x in pos_terms if x.lower() in obs_low]
+            if hit_neg and not hit_pos:
+                return {"verdict": "unknown", "level": "review",
+                        "ocr": str(parsed.get("ocr") or "")[:800], "fields": fields,
+                        "note": "画面更像非目标对象（%s），未确认任务目标：%s"
+                                % ("、".join(hit_neg[:2]), observed)}
+        if conf is not None and conf < 0.35:
+            return {"verdict": "unknown", "level": "review",
+                    "ocr": str(parsed.get("ocr") or "")[:800], "fields": fields,
+                    "note": "目标识别置信度过低（%.2f），需人工复核：%s"
+                            % (conf, observed or task_name)}
         return {"verdict": "match", "level": "normal",
                 "ocr": str(parsed.get("ocr") or "")[:800], "fields": fields,
                 "note": (observed + "；未见明显异常。") if observed else "未见明显异常。"}

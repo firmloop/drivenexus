@@ -2,7 +2,7 @@
 
 > 所属能力域：**⑤ 边缘智能域**（非实时多模态巡检与运维终端，不接入 L3 EtherCAT 实时控制环）
 
-> **当前状态（固件 2.0.0）**：板端巡检/运维代理、640×480 触摸屏界面、MQTT 双向链路与 Qt PineCAM 运维工作台已完成系统级重构并实机联调（设备 `maixcam2-943c`）。默认清单 `desk-v2` 覆盖开发板/设备外观、设备标识 OCR、指示灯、接口线束、上位机界面、屏幕/仪表读数 6 类现场对象；支持单项巡检、全检、定时巡检、拍照问答、语音播报、异常处置闭环、清单下发、心跳/离线补发、历史同步与 HTML 报告导出。系统面向无固定台架、桌面/现场快速部署的巡检与运维场景。
+> **当前状态（仓内固件 2.0.1）**：板端巡检/运维代理、640×480 触摸屏界面、MQTT 双向链路与 Qt PineCAM 运维工作台已在固件 2.0.0 基线上完成实机联调（设备 `maixcam2-943c`）。2.0.1 为规则层修订：增加模型 JSON 容错修复、整机误检拦截、低置信度转人工复核、指示灯未点亮判定与仪表占位读数识别；本地 16 项规则单测通过，2026-12-26 已同步板端实机复测：Qt 状态条显示固件 2.0.1 在线，`board` 任务对亮屏笔记本返回 `unknown/review`，不再误判为正常。默认清单 `desk-v2` 覆盖开发板/设备外观、设备标识 OCR、指示灯、接口线束、上位机界面、屏幕/仪表读数 6 类现场对象；支持单项巡检、全检、定时巡检、拍照问答、语音播报、异常处置闭环、清单下发、心跳/离线补发、历史同步与 HTML 报告导出。系统面向无固定台架、桌面/现场快速部署的巡检与运维场景。
 
 ## 1. 项目简介
 
@@ -17,9 +17,9 @@
 | 能力 | 落地形态 | 状态 |
 |---|---|---|
 | 动态巡检清单 | 板端 `/root/pinecam_checklist.json`（默认 `desk-v2`，6 个任务）；Qt「计划配置」可编辑任务并经 `setChecklist` 下发，板端持久化并回传 `checklist` | 已落地 |
-| 结构化视觉识别 | MiniCPM-V 按任务提示词输出 JSON（目标可见性、观察描述、异常迹象、指示灯、读数等） | 已落地 |
+| 结构化视觉识别 | MiniCPM-V 按任务提示词输出 JSON（目标可见性、观察描述、异常迹象、指示灯、读数等）；解析器可修复缺引号、裸键、尾逗号等常见格式偏差 | 已落地 |
 | OCR 核对 | MiniCPM-OCR 提取文字，匹配任务 `expected_keywords`；`hmi` 任务核对 Qt 界面关键文字 | 已落地 |
-| 本地规则判定与分级 | `verdict ∈ match/review/unknown`、`level ∈ normal/review/alert` 由板端规则给出 | 已落地 |
+| 本地规则判定与分级 | `verdict ∈ match/review/unknown`、`level ∈ normal/review/alert` 由板端规则给出；`target_visible=false`、低置信度、疑似整机（笔记本等）非目标对象、指示灯未点亮、仪表占位读数均转 `unknown/review` | 已落地并补单测 |
 | 单项巡检与全检 | 单项 `captureNow(+taskId)`；全检 `inspectAll` 顺序执行全部任务并上报汇总 `patrol` | 已实测 |
 | 640×480 触摸屏 | 顶部任务标题与左右切换箭头、状态/待处置数/进度、最近结果与基线卡片、告警边框、底部「单项巡检」「全检」「返回主页」按钮 | 已实机运行 |
 | 定时巡检 | `setSchedule` 配置 15~3600 秒周期与启停，持久化到 `/root/pinecam_schedule.json`，到点自动全检 | 已实测 |
@@ -65,7 +65,7 @@
 
 - **板端应用**：Python 3 + MaixPy（`maix.camera` / `maix.display` / `maix.image` / `maix.touchscreen`）+ paho-mqtt 2.x；
 - **模型分工**：MiniCPM-V-4.7-1B 做任务化图像理解与拍照问答，MiniCPM-OCR-1.0 做文字提取，VoxCPM 做 TTS；
-- **规则层**：板端 `judge()` 解析模型 JSON/OCR 文本，统一产出 `verdict`、`level`、`note`、`fields`；关键词告警与阈值比较在本地完成，模型不直接定级；
+- **规则层**：板端 `parse_model_json()` 与 `judge()` 解析模型 JSON/OCR 文本，统一产出 `verdict`、`level`、`note`、`fields`；解析器容错修复缺引号/裸键/尾逗号，规则层按任务配置的 `target_terms` / `not_target_terms` 拦截“把笔记本当板卡”的误判，关键词告警与阈值比较在本地完成，模型不直接定级；
 - **并发模型**：MQTT 网络线程只入队；主线程处理下行、定时调度、触摸与绘制；采集/模型调用/发布放入后台线程，`busy` 互斥避免重复触发；
 - **屏显**：640×480 界面，左右箭头切换任务，底部「单项巡检」「全检」「返回主页」按钮；任务栏中部禁用点击避免误触；点击「返回主页」后应用清理 MQTT/触摸/显示资源并退出，由 Launcher 恢复桌面；
 - **持久化**：`/root/pinecam_events.jsonl`（历史）、`/root/pinecam_acks.json`（处置）、`/root/pinecam_schedule.json`（定时）、`/root/pinecam_config.json`（语音）、`/root/pinecam_outbox.jsonl`（离线补发）、`/root/pinecam_checklist.json`（清单）；
@@ -130,7 +130,7 @@
 | 实时性 | 非实时巡检，不进 EtherCAT 控制环 | 非实时推理，同样不替代主站实时调度 |
 | 当前状态 | 现场巡检与运维链路已落地并实测 | 备选规划待入，板上系统与部署素材待归集 |
 
-## 5. 通信协议 / 接口（固件 2.0.0）
+## 5. 通信协议 / 接口（固件 2.0.1）
 
 ### 5.1 MQTT 主题
 
@@ -159,7 +159,7 @@
 
 ```json
 {
-  "evt": "check", "deviceId": "maixcam2-943c", "firmware": "2.0.0", "checklist": "desk-v2",
+  "evt": "check", "deviceId": "maixcam2-943c", "firmware": "2.0.1", "checklist": "desk-v2",
   "taskId": "board", "taskName": "开发板/设备外观巡检", "obj": "device",
   "level": "normal", "verdict": "match", "ocr": "",
   "fields": {"observed": "画面中是一块开发板，接口连接正常…", "abnormal_signs": []},
@@ -224,11 +224,15 @@
 | [`firmware/pinecam_checklist.json`](firmware/pinecam_checklist.json) | `/root/pinecam_checklist.json`：默认巡检清单 `desk-v2` |
 | [`firmware/pinecam-agent.service`](firmware/pinecam-agent.service) | `/etc/systemd/system/pinecam-agent.service`：手动调试用 fallback 单元（禁用自启，与 launcher 冲突） |
 | [`firmware/launcher_app/`](firmware/launcher_app/) | `/maixapp/apps/pinecam_agent/`：Launcher 应用（`app.yaml`、`main.py`、`icon.png`），主页入口「PineCAM 巡检」 |
+| [`tests/test_pinecam_rules.py`](tests/test_pinecam_rules.py) | 本地规则层单测（stub `maix`/`paho`，不依赖板端硬件） |
 | Qt 侧 `projects/qt-modbus-can-mqtt-client/src/IOTClient/pinecam.h/.cpp` | Qt 上位机 PineCAM 运维工作台（状态、巡检、定时/语音、问答、计划配置、异常处置、报告导出） |
 
 ### 7.2 板端部署步骤
 
 ```bash
+# 0. 本地先跑规则单测（在仓库根目录或项目目录）
+python projects/pinecam-multimodal-agent/tests/test_pinecam_rules.py
+
 # 1. 部署巡检应用本体（板端 /root）
 cp firmware/pinecam_agent.py firmware/pinecam_vlm.py firmware/pinecam_checklist.json /root/
 python3 -m py_compile /root/pinecam_agent.py /root/pinecam_vlm.py
@@ -268,9 +272,10 @@ systemctl is-active launcher.service pinecam-agent.service    # active / inactiv
 
 ## 8. 实测记录与当前边界
 
-- **板端运行**：`launcher.service` 为 `enabled` + `active`，`pinecam-agent.service` 为 `disabled` + `inactive`；板端主屏已注册「PineCAM 巡检」图标，实测点击图标可启动巡检界面并建立 MQTT 连接，点击「返回主页」退出后 Launcher 自动恢复；
+- **2.0.0 基线实机记录**：`launcher.service` 为 `enabled` + `active`，`pinecam-agent.service` 为 `disabled` + `inactive`；板端主屏已注册「PineCAM 巡检」图标，实测点击图标可启动巡检界面并建立 MQTT 连接，点击「返回主页」退出后 Launcher 自动恢复；
+- **2.0.1 规则层修订（已部署并实机复测，2026-12-26）**：`python tests/test_pinecam_rules.py` 16 项全部通过；覆盖真实 `meter` 畸形 JSON 修复与 `scan_once` 集成、笔记本整机/端口误检拦截、低置信度转复核、指示灯绿色未点亮、仪表占位读数、目标不可见、OCR 关键词与读数阈值；`pinecam_agent.py`、`pinecam_checklist.json` 与 `launcher_app/app.yaml` 已同步到 `maixcam2-943c`（2.0.0 已备份），板端启动日志打印 `fw 2.0.1`，Qt 状态条显示固件 2.0.1 在线；对亮屏笔记本执行 `board` 单项巡检返回 `unknown/review`（`target_visible=false`），不再误判为 `normal/match`；
 - **已通过 MQTT 实机验证**：
-  - 连接后自动 `getState` / `syncHistory` / `setTask`，状态条同步固件 2.0.0、计划 `desk-v2`、6 个任务与心跳；
+  - 连接后自动 `getState` / `syncHistory` / `setTask`，状态条同步固件 2.0.0 基线、计划 `desk-v2`、6 个任务与心跳；
   - 单项巡检（`board`）返回 `normal/match` 并进入 Qt 结果卡与历史；`label` OCR 无文字时返回 `unknown/review` 并进入待处置；
   - 全检 6 项实测耗时约 19.9 秒，汇总 `patrol` 正常/待复核/告警/不确定计数并在 Qt 展示；
   - 拍照问答经 `ask` 上行 `qa`，Qt 问答卡片与记录页更新；
@@ -279,7 +284,7 @@ systemctl is-active launcher.service pinecam-agent.service    # active / inactiv
   - 异常处置经 `ack` 同步，板端写入 `/root/pinecam_acks.json` 并下行确认，板端/本地待处置数分别从 12/11 降为 11/10；
   - 计划配置页下发 `setChecklist` 后板端保存 `custom-v1` 6 任务并回传 `checklist`；随后已恢复默认 `desk-v2`；
   - 报告导出生成 UTF-8 HTML 文件，包含异常处置、巡检记录、拍照问答三张表；
-- **本地规则单测**：目标可见性缺省、关键词异常、红/黄/绿灯、铭牌命中/未命中、读数阈值、汇总统计等用例已用假模型输出覆盖；
+- **本地规则单测**：`tests/test_pinecam_rules.py` 已覆盖 JSON 容错、目标可见性缺省、目标/非目标对象拦截、低置信度复核、关键词异常、红/黄/绿灯与未点亮、铭牌命中/未命中、读数阈值与占位读数等 16 项用例；
 - **现场边界**：当前默认清单面向桌面与通用电控对象；若部署到具体设备台架，应在「计划配置」按对象替换基线描述、关键词与 `meter` 阈值，再用全检复核；当前不声称识别准确率、响应时延或现场覆盖率指标；
 - **尚未实现**：PMOD 外设、ThingsBoard、CPM Harness 独立工具、实时语音对话等仍为后续规划。
 
