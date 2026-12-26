@@ -4,6 +4,8 @@
 
 > **当前状态（仓内固件 2.0.3）**：板端巡检/运维代理、640×480 触摸屏界面、MQTT 双向链路与 Qt PineCAM 运维工作台已在固件 2.0.0 基线上完成实机联调（设备 `maixcam2-943c`）。2.0.1~2.0.3 为规则层与 OCR 兜底修订：增加模型 JSON 容错修复、拍摄画质词过滤、整机误检拦截、低置信度转人工复核、显式 `lamps` 优先判定、OCR 返回占位图时回退 VLM 提取文字；本地 20 项规则单测通过。2026-12-26 已部署 2.0.3 并对真实 STM32F103 V9.2 开发板执行 6 项全检：`board`/`label`/`lamp` 三项正常，`port`（未接线缆）/`hmi`（摄像头未对 Qt 界面）/`meter`（屏幕未点亮）三项待复核，共 3 正常、3 待复核、0 告警。默认清单 `desk-v2` 覆盖开发板/设备外观、设备标识 OCR、指示灯、接口线束、上位机界面、屏幕/仪表读数 6 类现场对象；支持单项巡检、全检、定时巡检、拍照问答、语音播报、异常处置闭环、清单下发、心跳/离线补发、历史同步与 HTML 报告导出。系统面向无固定台架、桌面/现场快速部署的巡检与运维场景。
 
+> **目标收束（2026-12-26）**：DriveNexus 里的松果 CAM 不再走“通用 VLM 自动识别多块板、自动理解原理图/元器件”的叙事——镜头一次只能稳定拍一块板，VLM 也不懂原理图。新目标是**单板视觉核验终端（Golden Board Profile）**：把已有 5 块开发板的参考图、型号丝印、可见检查点和原理图出处预装成固定档案；实际核验时一次拍一块板，先确认板卡身份，再按参考档案里的固定 ROI 做 OCR/灯态/目标存在性检查；VLM 只负责拍照问答和异常描述，不参与正常/异常判定。参考档案见 [`boards/`](boards/)，当前已完成入仓、校验和身份匹配单测；实拍图对齐与 ROI 核验需等 PineCAM 联机后继续验证。
+
 ## 1. 项目简介
 
 ### 定位
@@ -196,6 +198,25 @@
 
 ## 6. 巡检任务与本地规则（清单 `desk-v2`）
 
+### 6.1 固定板卡参考档案（单板视觉核验）
+
+档案目录：[`boards/`](boards/)，内容来自云电脑课程资料里的 5 块开发板原理图与高清参考图：
+
+| 板卡 ID | 参考图来源 | 原理图 | 身份关键词 | 检查点数 |
+|---|---|---|---|---:|
+| `stm32f103_v92` | 硬件 PDF 第 2 页板卡照片 | `STM32F103C8T6-V9.2.pdf` | `STM32F103` / `V9.2` | 10 |
+| `stm32f407_v22` | SMT 顶面渲染图 `SMT2507074610_T.png` | `SCH_STM32F407-V22_2025-09-25.pdf` | `STM32F407ZG` / `V2` | 11 |
+| `imx6ull_v2` | 硬件 PDF 第 3 页板卡照片（丝印 `IMX6ULL V2`） | `SCH_IMX6ULV21_2026-01-16.pdf` | `IMX6ULL` / `V2` | 10 |
+| `hpm5e3y_v11` | 3D 渲染图 `3D_HPM5E3Y-260928_...png` | `SCH_HPM5E3Y-V11_2026-10-28.pdf` | `ECAT-IN` + `BOOT` 至少 2 项 | 10 |
+| `rk3506_v1` | SMT 顶面渲染图 `SMT2605195136_T.png` | `SCH_RK3506V12_2026-06-29.pdf` / EDA `RK3506V13.epru` | `RK3506` / `V1` | 10 |
+
+- 共 5 张参考图、51 个归一化 ROI 检查点（`kind=ocr/led/presence`），并附 5 张带 ROI 框的人工核对图 `overlays/`；
+- [`firmware/board_profiles.py`](firmware/board_profiles.py) 负责加载/校验 `boards.json`，并按 OCR 文本做确定性板卡身份匹配：多个候选同分或证据不足时返回 `None`，交人工在屏幕选择，**不让 VLM 猜板卡**；
+- 能力边界写死在档案里：摄像头只看型号丝印、主控/连接器/按键/跳线/继电器是否可见、LED 灯态、屏幕文字；电压电流、通信、时钟、FOC、烧录和运行状态全部属于 `electronic_only`，只能电子测试；0402/0603 小封装、焊点虚焊、芯片引脚级 AOI 不在当前能力范围；
+- 当前状态：档案已入仓；`tests/test_board_profiles.py` 12 项与原有 20 项规则单测全部通过；**尚未**把档案部署到 PineCAM（设备当前不在线）、**尚未**实现实拍图到参考图的对齐和 ROI 实拍核验；上机前需要把采集分辨率从 640×480 提高并压低曝光，否则参考图再清晰也无法映射到实拍。
+
+### 6.2 默认清单 `desk-v2`
+
 清单文件：[`firmware/pinecam_checklist.json`](firmware/pinecam_checklist.json)，共 6 个任务：
 
 | taskId | 名称 | 对象 | 模型路径 | 本地判定规则 |
@@ -222,9 +243,12 @@
 | [`firmware/pinecam_agent.py`](firmware/pinecam_agent.py) | `/root/pinecam_agent.py`：板端主应用（MQTT + 采集/模型调度 + 规则 + 全检/定时/处置/语音 + 历史/outbox + 触摸屏） |
 | [`firmware/pinecam_vlm.py`](firmware/pinecam_vlm.py) | `/root/pinecam_vlm.py`：模型调用脚本（自定义 base64 提示词；`ocr` 参数切 MiniCPM-OCR） |
 | [`firmware/pinecam_checklist.json`](firmware/pinecam_checklist.json) | `/root/pinecam_checklist.json`：默认巡检清单 `desk-v2` |
+| [`firmware/board_profiles.py`](firmware/board_profiles.py) | 板卡档案加载/校验与 OCR 身份匹配（板端与本地测试共用） |
+| [`boards/`](boards/) | `/root/pinecam_boards/`：5 块开发板固定参考档案（`boards.json`、`images/`、`overlays/`、`README.md`） |
 | [`firmware/pinecam-agent.service`](firmware/pinecam-agent.service) | `/etc/systemd/system/pinecam-agent.service`：手动调试用 fallback 单元（禁用自启，与 launcher 冲突） |
 | [`firmware/launcher_app/`](firmware/launcher_app/) | `/maixapp/apps/pinecam_agent/`：Launcher 应用（`app.yaml`、`main.py`、`icon.png`），主页入口「PineCAM 巡检」 |
 | [`tests/test_pinecam_rules.py`](tests/test_pinecam_rules.py) | 本地规则层单测（stub `maix`/`paho`，不依赖板端硬件） |
+| [`tests/test_board_profiles.py`](tests/test_board_profiles.py) | 板卡档案校验与身份匹配单测（12 项） |
 | Qt 侧 `projects/qt-modbus-can-mqtt-client/src/IOTClient/pinecam.h/.cpp` | Qt 上位机 PineCAM 运维工作台（状态、巡检、定时/语音、问答、计划配置、异常处置、报告导出） |
 
 ### 7.2 板端部署步骤
@@ -232,10 +256,13 @@
 ```bash
 # 0. 本地先跑规则单测（在仓库根目录或项目目录）
 python projects/pinecam-multimodal-agent/tests/test_pinecam_rules.py
+python projects/pineacam-multimodal-agent/tests/test_board_profiles.py
 
-# 1. 部署巡检应用本体（板端 /root）
-cp firmware/pinecam_agent.py firmware/pinecam_vlm.py firmware/pinecam_checklist.json /root/
-python3 -m py_compile /root/pinecam_agent.py /root/pinecam_vlm.py
+# 1. 部署巡检应用本体与板卡档案（板端 /root）
+cp firmware/pinecam_agent.py firmware/pinecam_vlm.py firmware/pinecam_checklist.json firmware/board_profiles.py /root/
+mkdir -p /root/pinecam_boards
+cp -r boards/boards.json boards/images /root/pinecam_boards/
+python3 -m py_compile /root/pinecam_agent.py /root/pinecam_vlm.py /root/board_profiles.py
 
 # 2. 部署 Launcher 应用并注册到 app.info
 mkdir -p /maixapp/apps/pinecam_agent

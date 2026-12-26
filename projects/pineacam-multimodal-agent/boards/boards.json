@@ -1,0 +1,844 @@
+{
+  "schema": 1,
+  "board_count": 5,
+  "coordinate_system": "normalized [x0,y0,x1,y1] on reference image; top-left origin",
+  "boards": [
+    {
+      "id": "stm32f103_v92",
+      "name": "STM32F103V9.2",
+      "aliases": [
+        "STM32F103",
+        "STM32F103C8T6",
+        "STM32F103 V9.2"
+      ],
+      "reference_image": "images/stm32f103_v92_top.png",
+      "reference_source": "00-嵌入式全栈工程师配套硬件.pdf 第2页（原图 img-011，1111×934）；配套开发板资料包 STM32F103开发板V9.rar",
+      "schematic_ref": "02-原理图/STM32F103C8T6-V9.2.pdf（主控 U8=STM32F103C8T6）",
+      "identity": {
+        "kind": "ocr_any",
+        "roi": [
+          0.285,
+          0.805,
+          0.545,
+          0.87
+        ],
+        "keywords": [
+          "STM32F103",
+          "V9.2",
+          "STM32F103C8T6"
+        ]
+      },
+      "checkpoints": [
+        {
+          "id": "board_silkscreen",
+          "label": "板卡型号丝印",
+          "kind": "ocr",
+          "roi": [
+            0.285,
+            0.805,
+            0.545,
+            0.87
+          ],
+          "expected_keywords": [
+            "STM32F103",
+            "V9.2"
+          ],
+          "source": "板卡丝印；原理图主控 U8"
+        },
+        {
+          "id": "mcu",
+          "label": "主控 STM32F103C8T6",
+          "kind": "presence",
+          "roi": [
+            0.27,
+            0.445,
+            0.39,
+            0.59
+          ],
+          "source": "原理图 U8 STM32F103C8T6（LQFP48）"
+        },
+        {
+          "id": "oled",
+          "label": "OLED 显示屏（丝印 OLED-128X64）",
+          "kind": "presence",
+          "roi": [
+            0.385,
+            0.415,
+            0.59,
+            0.635
+          ],
+          "source": "原理图 OLED 显示接口"
+        },
+        {
+          "id": "boot_jumpers",
+          "label": "BOOT0/BOOT1 跳线帽",
+          "kind": "presence",
+          "roi": [
+            0.07,
+            0.67,
+            0.27,
+            0.82
+          ],
+          "source": "原理图 BOOT 选择；丝印 BOOT下载"
+        },
+        {
+          "id": "power_led",
+          "label": "电源指示灯 LED4",
+          "kind": "led",
+          "roi": [
+            0.12,
+            0.54,
+            0.26,
+            0.62
+          ],
+          "source": "原理图 LED4 电源指示灯"
+        },
+        {
+          "id": "user_leds",
+          "label": "用户 LED1/LED2",
+          "kind": "led",
+          "roi": [
+            0.17,
+            0.79,
+            0.3,
+            0.88
+          ],
+          "source": "原理图 LED1/LED2（PB8/PB9）"
+        },
+        {
+          "id": "user_keys",
+          "label": "用户按键 K1–K6",
+          "kind": "presence",
+          "roi": [
+            0.71,
+            0.6,
+            0.96,
+            0.91
+          ],
+          "source": "原理图 K1–K6"
+        },
+        {
+          "id": "relay",
+          "label": "继电器及接线端子",
+          "kind": "presence",
+          "roi": [
+            0.7,
+            0.36,
+            0.985,
+            0.59
+          ],
+          "source": "原理图 继电器及驱动"
+        },
+        {
+          "id": "comm_headers",
+          "label": "UART/CAN/RS485 排座",
+          "kind": "presence",
+          "roi": [
+            0.09,
+            0.02,
+            0.7,
+            0.17
+          ],
+          "source": "原理图 UART1/UART2/CAN/RS485 接线座"
+        },
+        {
+          "id": "power_switch",
+          "label": "电源开关",
+          "kind": "presence",
+          "roi": [
+            0.03,
+            0.34,
+            0.13,
+            0.45
+          ],
+          "source": "原理图 系统电源"
+        }
+      ],
+      "visual_only": [
+        "型号丝印",
+        "主控封装",
+        "OLED/LED/按键/继电器/跳线帽/排座在不在"
+      ],
+      "electronic_only": [
+        "供电电压与电流",
+        "AHT20/EEPROM/SPI Flash 通信",
+        "CAN/RS485 电平与协议",
+        "晶振频率",
+        "BOOT 电平与烧录运行状态"
+      ]
+    },
+    {
+      "id": "stm32f407_v22",
+      "name": "STM32F407V2.2",
+      "aliases": [
+        "STM32F407",
+        "STM32F407ZG",
+        "STM32F407ZG V2"
+      ],
+      "reference_image": "images/stm32f407_v22_top.png",
+      "reference_source": "STM32F407开发板V2.rar 内 02-原理图/SMT2507074610_T.png（4096×2344，SMT 顶面渲染图）",
+      "schematic_ref": "02-原理图/SCH_STM32F407-V22_2025-09-25.pdf（主控 STM32F407ZGT6）",
+      "identity": {
+        "kind": "ocr_any",
+        "roi": [
+          0.355,
+          0.645,
+          0.54,
+          0.72
+        ],
+        "keywords": [
+          "STM32F407ZG",
+          "V2",
+          "STM32F407"
+        ]
+      },
+      "checkpoints": [
+        {
+          "id": "board_silkscreen",
+          "label": "板卡型号丝印",
+          "kind": "ocr",
+          "roi": [
+            0.355,
+            0.645,
+            0.54,
+            0.72
+          ],
+          "expected_keywords": [
+            "STM32F407ZG",
+            "V2"
+          ],
+          "source": "板卡丝印 STM32F407ZG V2"
+        },
+        {
+          "id": "mcu",
+          "label": "主控 STM32F407ZGT6",
+          "kind": "presence",
+          "roi": [
+            0.47,
+            0.37,
+            0.7,
+            0.63
+          ],
+          "source": "原理图主控 U?（LQFP144）"
+        },
+        {
+          "id": "sram",
+          "label": "外部 SRAM IS62WV51216",
+          "kind": "presence",
+          "roi": [
+            0.31,
+            0.5,
+            0.49,
+            0.72
+          ],
+          "source": "原理图 SRAM（TSOP44）"
+        },
+        {
+          "id": "spi_flash",
+          "label": "SPI Flash W25Q128",
+          "kind": "presence",
+          "roi": [
+            0.6,
+            0.72,
+            0.68,
+            0.87
+          ],
+          "source": "原理图 W25Q128"
+        },
+        {
+          "id": "power_led",
+          "label": "电源指示灯",
+          "kind": "led",
+          "roi": [
+            0.36,
+            0.75,
+            0.47,
+            0.86
+          ],
+          "source": "原理图 电源指示灯"
+        },
+        {
+          "id": "user_keys",
+          "label": "BOOT/ESC/OK/复位按键",
+          "kind": "presence",
+          "roi": [
+            0.24,
+            0.865,
+            0.48,
+            0.975
+          ],
+          "source": "原理图 BOOT/ESC/OK/复位按键"
+        },
+        {
+          "id": "power_input",
+          "label": "DC6–35V 电源输入与开关",
+          "kind": "presence",
+          "roi": [
+            0.06,
+            0.74,
+            0.22,
+            0.95
+          ],
+          "source": "原理图 DC6–35V 输入、电源开关"
+        },
+        {
+          "id": "rs232",
+          "label": "RS232 DB9 接口",
+          "kind": "presence",
+          "roi": [
+            0.07,
+            0.28,
+            0.21,
+            0.61
+          ],
+          "source": "原理图 U1-RS232"
+        },
+        {
+          "id": "rs485_can",
+          "label": "RS485/CAN 接线端子",
+          "kind": "presence",
+          "roi": [
+            0.62,
+            0.02,
+            0.975,
+            0.53
+          ],
+          "source": "原理图 U2-485、CAN1 端子"
+        },
+        {
+          "id": "ethernet",
+          "label": "以太网 RJ45",
+          "kind": "presence",
+          "roi": [
+            0.1,
+            0.02,
+            0.27,
+            0.24
+          ],
+          "source": "原理图 LAN8720A 以太网接口"
+        },
+        {
+          "id": "lcd_connector",
+          "label": "LCD FPC 座",
+          "kind": "presence",
+          "roi": [
+            0.81,
+            0.375,
+            0.87,
+            0.53
+          ],
+          "source": "原理图 FSMC LCD 接口"
+        }
+      ],
+      "visual_only": [
+        "型号丝印",
+        "主控/SRAM/Flash/按键/接口/电源座在不在"
+      ],
+      "electronic_only": [
+        "以太网链路与 IP",
+        "RS485 Modbus 主站轮询",
+        "RT-Thread/LVGL 运行",
+        "W25Q128 读写",
+        "OTA 与重启"
+      ]
+    },
+    {
+      "id": "imx6ull_v2",
+      "name": "i.MX6ULL V2",
+      "aliases": [
+        "IMX6ULL",
+        "i.MX6ULL",
+        "IMX6ULL V2"
+      ],
+      "reference_image": "images/imx6ull_v2_top.png",
+      "reference_source": "00-嵌入式全栈工程师配套硬件.pdf 第3页（原图 img-018，1073×884）；配套开发板资料包 IMX6ULL开发板V2.rar",
+      "schematic_ref": "02-原理图/SCH_IMX6ULV21_2026-01-16.pdf（核心板 i.MX6ULL；板载丝印 IMX6ULL V2）",
+      "identity": {
+        "kind": "ocr_any",
+        "roi": [
+          0.395,
+          0.76,
+          0.575,
+          0.84
+        ],
+        "keywords": [
+          "IMX6ULL",
+          "V2"
+        ]
+      },
+      "checkpoints": [
+        {
+          "id": "board_silkscreen",
+          "label": "板卡型号丝印",
+          "kind": "ocr",
+          "roi": [
+            0.395,
+            0.76,
+            0.575,
+            0.84
+          ],
+          "expected_keywords": [
+            "IMX6ULL",
+            "V2"
+          ],
+          "source": "板卡丝印 IMX6ULL V2"
+        },
+        {
+          "id": "soc_core",
+          "label": "i.MX6ULL 核心板/主控屏蔽盖",
+          "kind": "presence",
+          "roi": [
+            0.375,
+            0.265,
+            0.655,
+            0.615
+          ],
+          "source": "原理图 i.MX6ULL 核心板"
+        },
+        {
+          "id": "boot_switch",
+          "label": "启动拨码开关（USB/Nand/SD）",
+          "kind": "presence",
+          "roi": [
+            0.235,
+            0.84,
+            0.405,
+            0.98
+          ],
+          "source": "原理图 BOOT 拨码；丝印启动顺序"
+        },
+        {
+          "id": "reset_key",
+          "label": "系统复位按键",
+          "kind": "presence",
+          "roi": [
+            0.12,
+            0.865,
+            0.24,
+            0.98
+          ],
+          "source": "原理图 系统复位"
+        },
+        {
+          "id": "memory",
+          "label": "Flash/EEPROM 区",
+          "kind": "presence",
+          "roi": [
+            0.115,
+            0.625,
+            0.37,
+            0.72
+          ],
+          "source": "原理图 Flash/EEPROM"
+        },
+        {
+          "id": "lcd_connector",
+          "label": "LCD FPC 接口 P1",
+          "kind": "presence",
+          "roi": [
+            0.355,
+            0.705,
+            0.575,
+            0.8
+          ],
+          "source": "原理图 RGB LCD 接口"
+        },
+        {
+          "id": "power_input",
+          "label": "DC5V 电源座与开关",
+          "kind": "presence",
+          "roi": [
+            0.01,
+            0.07,
+            0.13,
+            0.33
+          ],
+          "source": "原理图 DC5V 输入与电源开关"
+        },
+        {
+          "id": "wireless_module",
+          "label": "4G CAT1 模块",
+          "kind": "presence",
+          "roi": [
+            0.72,
+            0.015,
+            0.905,
+            0.24
+          ],
+          "source": "原理图 4G 模块接口"
+        },
+        {
+          "id": "user_keys",
+          "label": "方向/OK/ESC 按键区",
+          "kind": "presence",
+          "roi": [
+            0.7,
+            0.68,
+            0.905,
+            0.96
+          ],
+          "source": "原理图用户按键"
+        },
+        {
+          "id": "usb_otg",
+          "label": "USB OTG/下载接口",
+          "kind": "presence",
+          "roi": [
+            0.005,
+            0.37,
+            0.125,
+            0.56
+          ],
+          "source": "原理图 USB OTG"
+        }
+      ],
+      "visual_only": [
+        "型号丝印",
+        "核心板/拨码/按键/接口/模块在不在"
+      ],
+      "electronic_only": [
+        "Linux 启动与串口日志",
+        "LCD 与触摸驱动",
+        "Flash/EEPROM/温湿度传感器通信",
+        "以太网/4G 网络",
+        "OTA 与系统版本"
+      ]
+    },
+    {
+      "id": "hpm5e3y_v11",
+      "name": "HPM5E3Y V1.1",
+      "aliases": [
+        "HPM5E3Y",
+        "HPM5E00",
+        "HPM5E3Y平台V1"
+      ],
+      "reference_image": "images/hpm5e3y_v11_top.png",
+      "reference_source": "HPM5E3Y平台V1.zip 内 02-原理图/3D_HPM5E3Y-260928_2026-09-29-1791695563652-1.png（2002×1079，3D 渲染图）",
+      "schematic_ref": "02-原理图/SCH_HPM5E3Y-V11_2026-10-28.pdf（主控 HPM5E3Y）",
+      "identity": {
+        "kind": "ocr_all",
+        "roi": [
+          [
+            0.43,
+            0.13,
+            0.73,
+            0.2
+          ],
+          [
+            0.58,
+            0.78,
+            0.64,
+            0.96
+          ],
+          [
+            0.45,
+            0.36,
+            0.54,
+            0.43
+          ]
+        ],
+        "keywords": [
+          "ECAT-IN",
+          "BOOT"
+        ],
+        "min_matches": 2
+      },
+      "checkpoints": [
+        {
+          "id": "main_mcu",
+          "label": "主控 HPM5E3Y",
+          "kind": "presence",
+          "roi": [
+            0.63,
+            0.345,
+            0.725,
+            0.47
+          ],
+          "source": "原理图主控 HPM5E3Y"
+        },
+        {
+          "id": "boot_keys",
+          "label": "BOOT 按键组（3 个）",
+          "kind": "presence",
+          "roi": [
+            0.455,
+            0.175,
+            0.515,
+            0.38
+          ],
+          "source": "原理图 BOOT 按键；丝印 BOOT"
+        },
+        {
+          "id": "ecat_ports",
+          "label": "EtherCAT IN/OUT RJ45",
+          "kind": "presence",
+          "roi": [
+            0.59,
+            0.555,
+            0.92,
+            0.955
+          ],
+          "source": "原理图 ECAT-IN/ECAT-OUT"
+        },
+        {
+          "id": "motor_terminal",
+          "label": "电机三相/电源接线端子",
+          "kind": "presence",
+          "roi": [
+            0.075,
+            0.72,
+            0.395,
+            0.96
+          ],
+          "source": "原理图电机驱动输出端子"
+        },
+        {
+          "id": "tamagawa",
+          "label": "多摩川编码器接口",
+          "kind": "presence",
+          "roi": [
+            0.415,
+            0.7,
+            0.485,
+            0.955
+          ],
+          "source": "原理图多摩川接口"
+        },
+        {
+          "id": "rs485",
+          "label": "RS485 接口",
+          "kind": "presence",
+          "roi": [
+            0.445,
+            0.69,
+            0.555,
+            0.76
+          ],
+          "source": "原理图 RS485"
+        },
+        {
+          "id": "canfd",
+          "label": "CANFD 接口",
+          "kind": "presence",
+          "roi": [
+            0.735,
+            0.025,
+            0.825,
+            0.195
+          ],
+          "source": "原理图 CANFD"
+        },
+        {
+          "id": "debug_usb",
+          "label": "USB 转串口 / USB 下载口",
+          "kind": "presence",
+          "roi": [
+            0.425,
+            0.055,
+            0.735,
+            0.2
+          ],
+          "source": "原理图 JTAG/USB转串口/USB下载"
+        },
+        {
+          "id": "leds",
+          "label": "LED1/LED2 指示灯",
+          "kind": "led",
+          "roi": [
+            0.765,
+            0.355,
+            0.835,
+            0.445
+          ],
+          "source": "原理图 LED1/LED2"
+        },
+        {
+          "id": "key1",
+          "label": "KEY1 按键",
+          "kind": "presence",
+          "roi": [
+            0.895,
+            0.595,
+            0.97,
+            0.675
+          ],
+          "source": "原理图 KEY1"
+        }
+      ],
+      "visual_only": [
+        "主控与接口布局",
+        "BOOT 按键/KEY1",
+        "ECAT 网口/电机端子/编码器口/RS485/CANFD 在不在"
+      ],
+      "electronic_only": [
+        "FOC 三相 PWM 与采样",
+        "EtherCAT SSC/ESI/PDO",
+        "CiA402 状态机",
+        "125 μs 同步与 DC",
+        "驱动电源与电机相电流"
+      ]
+    },
+    {
+      "id": "rk3506_v1",
+      "name": "RK3506 V1",
+      "aliases": [
+        "RK3506",
+        "RK3506V1",
+        "RK3506 V1"
+      ],
+      "reference_image": "images/rk3506_v1_top.png",
+      "reference_source": "RK3506开发板V1.zip 内 02-原理图/SMT2605195136_T.png（4096×3032，SMT 顶面渲染图）；另有 SMT2605195136_B.png 底面图",
+      "schematic_ref": "02-原理图/SCH_RK3506V12_2026-06-29.pdf 与 02-原理图/ido-evb3506-v1d-20250822.pdf（EDA 工程文件中版本号为 V13/丝印 RK3506 V1）",
+      "identity": {
+        "kind": "ocr_any",
+        "roi": [
+          0.325,
+          0.365,
+          0.455,
+          0.41
+        ],
+        "keywords": [
+          "RK3506",
+          "V1"
+        ]
+      },
+      "checkpoints": [
+        {
+          "id": "board_silkscreen",
+          "label": "板卡型号丝印",
+          "kind": "ocr",
+          "roi": [
+            0.325,
+            0.365,
+            0.455,
+            0.41
+          ],
+          "expected_keywords": [
+            "RK3506",
+            "V1"
+          ],
+          "source": "板卡丝印 RK3506 V1"
+        },
+        {
+          "id": "soc",
+          "label": "RK3506 主控区",
+          "kind": "presence",
+          "roi": [
+            0.325,
+            0.445,
+            0.62,
+            0.84
+          ],
+          "source": "原理图 RK3506 主控"
+        },
+        {
+          "id": "boot_keys",
+          "label": "系统复位 / Loader / Maskrom 按键",
+          "kind": "presence",
+          "roi": [
+            0.075,
+            0.895,
+            0.28,
+            0.985
+          ],
+          "source": "原理图 SW1/SW2/SW3；丝印系统复位/Loader模式/Maskrom模式"
+        },
+        {
+          "id": "ethernet",
+          "label": "以太网 RJ45",
+          "kind": "presence",
+          "roi": [
+            0.095,
+            0.015,
+            0.36,
+            0.19
+          ],
+          "source": "原理图以太网接口"
+        },
+        {
+          "id": "usb_debug",
+          "label": "USB 转串口 / OTG 下载口",
+          "kind": "presence",
+          "roi": [
+            0.68,
+            0.075,
+            0.905,
+            0.15
+          ],
+          "source": "原理图 USB转串口、OTG下载口"
+        },
+        {
+          "id": "power_input",
+          "label": "DC4.5–35V 电源输入",
+          "kind": "presence",
+          "roi": [
+            0.03,
+            0.165,
+            0.115,
+            0.26
+          ],
+          "source": "原理图 DC4.5–35V 输入"
+        },
+        {
+          "id": "power_led",
+          "label": "电源指示灯",
+          "kind": "led",
+          "roi": [
+            0.135,
+            0.57,
+            0.23,
+            0.655
+          ],
+          "source": "原理图 LED1 电源指示灯"
+        },
+        {
+          "id": "comm_ports",
+          "label": "RS232/RS485/CAN 排座",
+          "kind": "presence",
+          "roi": [
+            0.835,
+            0.5,
+            0.975,
+            0.875
+          ],
+          "source": "原理图 RS232/RS485/CAN 排座"
+        },
+        {
+          "id": "lcd_connector",
+          "label": "MIPI LCD 排线座",
+          "kind": "presence",
+          "roi": [
+            0.005,
+            0.625,
+            0.085,
+            0.84
+          ],
+          "source": "原理图 MIPI LCD 接口"
+        },
+        {
+          "id": "rtc_battery",
+          "label": "RTC 电池座",
+          "kind": "presence",
+          "roi": [
+            0.13,
+            0.605,
+            0.245,
+            0.785
+          ],
+          "source": "原理图 RTC 电池"
+        }
+      ],
+      "visual_only": [
+        "型号丝印",
+        "主控/按键/网口/串口/电源座/LCD 座/RTC 电池在不在"
+      ],
+      "electronic_only": [
+        "Linux 启动与串口日志",
+        "IgH EtherCAT 主站",
+        "EtherCAT 拓扑/WKC/DC",
+        "IP 与网络",
+        "实时周期抖动"
+      ]
+    }
+  ]
+}
