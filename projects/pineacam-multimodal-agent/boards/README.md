@@ -63,17 +63,19 @@ boards/
 | `hpm5e3y_v11` | ECAT-IN / BOOT 等组合 | 主控、3 个 BOOT 键、ECAT IN/OUT、电机端子、多摩川口、RS485、CANFD、USB/JTAG、LED/KEY1 | FOC、SSC/ESI/PDO、CiA402、125 μs 同步、相电流 |
 | `rk3506_v1` | RK3506 / V1 | 型号丝印、主控区、SW1–SW3、网口、USB 调试口、电源座、电源灯、RS232/485/CAN 排座、MIPI LCD 座、RTC 电池 | Linux 启动、IgH 主站、WKC/DC、IP、周期抖动 |
 
-## 四、下一步怎么接入 PineCAM
+## 四、当前接入进度
 
-1. 把 `images/`、`boards.json` 放到 PineCAM 的 `boards/` 目录，板端放 `/root/pinecam_boards/`。
-2. 新增一个 `board_profile` 模式：先拍一张整板图，按 `identity` 里的 OCR 关键词选板卡；OCR 不稳时让人工在触摸屏上选板卡，**不再让 VLM 猜板卡**。
-3. 对齐：用板框/特征点把实拍图映射到参考图，再把 `roi` 映射到实拍图；没对齐成功就明确报“未对齐，不判”。
-4. 确定性规则：只对 `kind=ocr/led/presence` 的 ROI 出结果；看不清/过曝/遮挡统一是“待复核”，不算异常。
-5. VLM 只保留拍照问答和画面描述；结果里必须带板卡 ID、参考图名、ROI、实拍证据图、固件版本和时间。
-6. 采集条件也要改：当前 640×480 过曝图只能看大轮廓；至少提到 1280×720，压低曝光，固定俯拍和均匀补光，否则参考图再高清也没用。
+1. 已完成：`images/`、`boards.json` 已部署到 PineCAM `/root/pinecam_boards/`，板端 `/root/board_profiles.py` 可加载 5 块板档案。
+2. 已完成（固件 2.1.0）：`pinecam_agent.py` 新增 `board_profile` 规则并作为默认清单首项；先拍整板图，用 `identity` 关键词匹配板卡，唯一最高分才返回 `match/normal`，同分或无命中转 `review/review`，**不让 VLM 猜板卡**；触摸屏候选板卡人工选择界面尚未实现。
+3. 待做：实拍图到参考图的对齐——用板框/特征点把实拍图映射到参考图，再把 `roi` 映射到实拍图；没对齐成功就明确报“未对齐，不判”。
+4. 待做：确定性 ROI 规则——只对 `kind=ocr/led/presence` 的 ROI 出结果；看不清/过曝/遮挡统一是“待复核”，不算异常。
+5. 待做：VLM 只保留拍照问答和画面描述；结果里必须带板卡 ID、参考图名、ROI、实拍证据图、固件版本和时间。
+6. 已完成（采集侧）：固件 2.1.0 改为 1280×960 + `skip_frames(10)` 等待自动曝光稳定，真实 STM32F103 实拍整板清晰、丝印可读；固定俯拍工装和均匀补光仍待现场布置。
 
 ## 五、已验证/未验证
 
 - 已验证：5 张参考图与 `boards.json` 路径存在；51 个 ROI 都在 0–1 内且无重复 ID；人工看过 5 张 `overlays/`，ROI 都落在对应对象上。
-- 未验证：还没有在 PineCAM 实机上跑“实拍图→参考图对齐→ROI 检查”；这一步要在设备联机后做，且必须用实拍结果重新校正 ROI。
+- 已验证（2026-12-26，固件 2.1.0）：真实 STM32F103 V9.2 开发板实拍经 MQTT 触发 `board_profile`，OCR 命中 `STM32F103`、`V9.2`，返回 `match/normal`、`boardId=stm32f103_v92`；同分候选、未知文字、空文字的本地单测均转 `review/review` 或 `unknown/review`。
+- 未验证：还没有在 PineCAM 实机上跑“实拍图→参考图对齐→ROI 检查”；这一步要接着做，且必须用实拍结果重新校正 ROI。
+- 未验证：其他 4 块板尚未逐块实拍验证；HPM5E3Y/RK3506 当前只有 EDA 渲染图参考图。
 - 未验证：小封装电阻电容、焊点虚焊、芯片引脚状态，当前摄像头分辨率和这套参考图都不支持，不要把能力写成 AOI。

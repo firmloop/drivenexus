@@ -264,7 +264,7 @@ minicpm  maixcam  pineacam  multimodal-agent  vision-language
 - HTTP 分块下载固件、CRC32 整包校验；FAL 分区 + EasyFlash 参数持久化。
 
 ### 边缘智能与电源管理（松果 CAM 现场巡检与运维已落地；其余规划）
-- **多模态巡检与运维终端（松果 CAM，现场巡检与运维已落地）**：Python 3 + MaixPy 板端 agent、desk-v2 6 任务清单、MiniCPM-V / OCR 与 VoxCPM TTS API、本地规则分级、全检/定时调度、拍照问答、异常处置闭环与动态清单下发、640×480 触摸屏交互、MQTT 双向事件族与 Qt PineCAM 运维工作台联调；实时语音对话、CPM Harness 独立工具封装、PMOD 外设与 ThingsBoard 通道为后续扩展。
+- **多模态巡检与运维终端（松果 CAM，单板视觉核验与现场巡检已落地）**：Python 3 + MaixPy 板端 agent、desk-v2 7 任务清单（含 `board_profile` 固定板卡身份识别，5 块板参考档案已部署）、1280×960 拍照与 10 帧曝光预热、MiniCPM-V / OCR 与 VoxCPM TTS API、本地规则分级、全检/定时调度、拍照问答、异常处置闭环与动态清单下发、640×480 触摸屏交互、MQTT 双向事件族与 Qt PineCAM 运维工作台联调；ROI 逐点实拍核验、实时语音对话、CPM Harness 独立工具封装、PMOD 外设与 ThingsBoard 通道为后续扩展。
 - **本地边缘算力（RK3588，备选规划待入）**：端侧模型部署、视觉 / 音视频采集与推理、状态识别与预测性维护；板上系统与部署素材待归集，当前仓内无对应源码。
 - **电池管理（BQ76930，规划待入）**：电芯采样、均衡、保护策略与 SOC 估算；当前仓内无对应源码。
 

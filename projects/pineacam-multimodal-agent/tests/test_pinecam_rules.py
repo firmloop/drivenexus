@@ -4,11 +4,15 @@
 import importlib.util
 import json
 import sys
+import tempfile
 import types
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+FW_DIR = ROOT / "firmware"
+if str(FW_DIR) not in sys.path:
+    sys.path.insert(0, str(FW_DIR))
 
 
 def _load_agent():
@@ -92,6 +96,38 @@ class ParseModelJsonTests(unittest.TestCase):
     def test_invalid_json_returns_none(self):
         self.assertIsNone(agent.parse_model_json('{"target_visible": false, "observed": "broken'))
 
+    def test_unescaped_inner_quotes_from_real_board_log(self):
+        raw = (
+            '{ "target_visible": true, "observed": "一张蓝色开发板/控制板的特写，'
+            '上面有 OLED 显示 "Modbus Control"、STM32F103 芯片、按钮、继电器及 USB 接口，'
+            '整体结构完整无破损。", "abnormal_signs": [], '
+            '"ocr": "Modbus Control OLED-128X64 STM32F103 V9.2 USB 转串口 WiFi EEPROM 电池", '
+            '"confidence": 0.8 }'
+        )
+        parsed = agent.parse_model_json(raw)
+        self.assertIsNotNone(parsed)
+        self.assertTrue(parsed["target_visible"])
+        self.assertIn('"Modbus Control"', parsed["observed"])
+        self.assertEqual(parsed["abnormal_signs"], [])
+        self.assertAlmostEqual(parsed["confidence"], 0.8)
+
+    def test_truncated_model_json_salvaged_when_decision_fields_present(self):
+        raw = (
+            '{"target_visible":true,"observed":"一张蓝色的嵌入式开发板照片，'
+            '带有 OLED 显示屏显示 IoBus Control，并有 STM32F103 V9.2 标识。",'
+            '"abnormal_signs":[],"ocr":"IObus Control; STM32F103 V9.2; OLED-128X64; '
+            'FLASH; STM32F103; EEPROM; WiFi;CTRL; 电源指示灯; LE'
+        )
+        parsed = agent.parse_model_json(raw)
+        self.assertIsNotNone(parsed)
+        self.assertTrue(parsed["target_visible"])
+        self.assertEqual(parsed["abnormal_signs"], [])
+        self.assertIn("IObus Control", parsed["ocr"])
+        res = agent.judge(agent.normalize_task({
+            "id": "board", "name": "开发板外观", "obj": "device", "rule": "visual",
+        }), parsed, raw, "")
+        self.assertEqual((res["verdict"], res["level"]), ("match", "normal"))
+
 
 class JudgeTests(unittest.TestCase):
     def _task(self, **overrides):
@@ -105,6 +141,16 @@ class JudgeTests(unittest.TestCase):
         }
         raw.update(overrides)
         return agent.normalize_task(raw)
+
+    def _set_test_profiles(self):
+        self._orig_profiles_path = agent.BOARD_PROFILES_PATH
+        self._orig_profiles_cache = agent.BOARD_PROFILES
+        agent.BOARD_PROFILES_PATH = str(ROOT / "boards" / "boards.json")
+        agent.BOARD_PROFILES = None
+
+    def _restore_profiles(self):
+        agent.BOARD_PROFILES_PATH = self._orig_profiles_path
+        agent.BOARD_PROFILES = self._orig_profiles_cache
 
     def test_meter_malformed_log_becomes_unknown_after_repair(self):
         raw = (
@@ -253,7 +299,7 @@ class JudgeTests(unittest.TestCase):
             evt = agent.scan_once(task, "S-TEST")
         finally:
             agent.take_photo, agent.call_vlm = orig_photo, orig_vlm
-        self.assertEqual(evt["firmware"], "2.0.3")
+        self.assertEqual(evt["firmware"], "2.1.0")
         self.assertEqual((evt["verdict"], evt["level"]), ("unknown", "review"))
         self.assertEqual(evt["fields"]["reading"], "无可见数值或文字")
         self.assertEqual(evt["fields"]["confidence"], 0.0)
@@ -293,6 +339,98 @@ class JudgeTests(unittest.TestCase):
         self.assertEqual(calls, ["ocr", "vlm"])
         self.assertEqual((evt["verdict"], evt["level"]), ("match", "normal"))
         self.assertEqual(evt["ocr"], "STM12F103 V9.2")
+
+    def test_board_profile_identifies_stm32f103(self):
+        task = self._task(
+            id="board_profile", name="板卡身份识别", obj="board", rule="board_profile",
+        )
+        text = "STM32F103 V9.2\nOLED-128X64\nBOOT 下载\nLED4 电源指示灯"
+        self._set_test_profiles()
+        try:
+            res = agent.judge(task, {"ocr": text}, text, text)
+        finally:
+            self._restore_profiles()
+        self.assertEqual((res["verdict"], res["level"]), ("match", "normal"))
+        self.assertEqual(res["fields"]["boardId"], "stm32f103_v92")
+        self.assertIn("STM32F103", res["fields"]["identity_hits"])
+        self.assertIn("身份确认", res["note"])
+
+    def test_board_profile_ambiguous_and_unknown_need_review(self):
+        task = self._task(
+            id="board_profile", name="板卡身份识别", obj="board", rule="board_profile",
+        )
+        self._set_test_profiles()
+        try:
+            amb = agent.judge(task, {"ocr": "V2"}, "V2", "V2")
+            miss = agent.judge(task, {"ocr": "HELLO BOARD"}, "HELLO BOARD", "HELLO BOARD")
+            empty = agent.judge(task, {"ocr": ""}, "", "")
+        finally:
+            self._restore_profiles()
+        self.assertEqual((amb["verdict"], amb["level"]), ("review", "review"))
+        self.assertIn("多个同分候选", amb["note"])
+        self.assertEqual((miss["verdict"], miss["level"]), ("review", "review"))
+        self.assertEqual((empty["verdict"], empty["level"]), ("unknown", "review"))
+
+    def test_scan_once_board_profile_falls_back_to_vlm_text(self):
+        task = self._task(
+            id="board_profile", name="板卡身份识别", obj="board", rule="board_profile",
+        )
+        calls = []
+        orig_photo, orig_vlm = agent.take_photo, agent.call_vlm
+        agent.take_photo = lambda: b"fake-jpeg"
+        def fake_call(prompt, kind="vlm"):
+            calls.append(kind)
+            if kind == "ocr":
+                return "![image]()"
+            return '{"ocr":"STM32F103 V9.2","observed":"丝印可见"}'
+        agent.call_vlm = fake_call
+        self._set_test_profiles()
+        try:
+            evt = agent.scan_once(task, "S-TEST")
+        finally:
+            agent.take_photo, agent.call_vlm = orig_photo, orig_vlm
+            self._restore_profiles()
+        self.assertEqual(calls, ["ocr", "vlm"])
+        self.assertEqual(evt["fields"]["boardId"], "stm32f103_v92")
+        self.assertEqual((evt["verdict"], evt["level"]), ("match", "normal"))
+
+    def test_take_photo_uses_high_resolution_and_warmup_frames(self):
+        calls = []
+        class FakeImg:
+            def to_jpeg(self, quality):
+                calls.append(("quality", quality))
+                class Buf:
+                    def to_bytes(self):
+                        return b"fake-jpeg"
+                return Buf()
+        class FakeCam:
+            def __init__(self, w, h):
+                calls.append(("camera", w, h))
+            def skip_frames(self, n):
+                calls.append(("skip", n))
+            def read(self):
+                return FakeImg()
+            def close(self):
+                calls.append(("close",))
+        cam_mod = agent.camera
+        had_camera = hasattr(cam_mod, "Camera")
+        orig_camera = getattr(cam_mod, "Camera", None)
+        orig_shot = agent.SHOT
+        cam_mod.Camera = FakeCam
+        with tempfile.TemporaryDirectory() as td:
+            agent.SHOT = str(Path(td) / "shot.jpg")
+            try:
+                data = agent.take_photo()
+            finally:
+                if had_camera:
+                    cam_mod.Camera = orig_camera
+                else:
+                    delattr(cam_mod, "Camera")
+                agent.SHOT = orig_shot
+        self.assertEqual(data, b"fake-jpeg")
+        self.assertIn(("camera", 1280, 960), calls)
+        self.assertIn(("skip", 10), calls)
+        self.assertIn(("close",), calls)
 
 
 if __name__ == "__main__":

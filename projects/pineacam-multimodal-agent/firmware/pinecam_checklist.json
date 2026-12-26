@@ -3,6 +3,16 @@
   "name": "DriveNexus 桌面/现场多模态巡检计划",
   "tasks": [
     {
+      "id": "board_profile",
+      "name": "板卡身份识别（固定参考档案）",
+      "obj": "board",
+      "goal": "拍摄单块板卡清晰丝印，与 PineCAM 预装的固定板卡参考档案比对，先确认这块板是哪一块（STM32F103 V9.2 / STM32F407 V2.2 / IMX6ULL V2 / HPM5E3Y V1.1 / RK3506 V1）。",
+      "expected": "OCR 文字命中唯一已装板卡身份基线",
+      "rule": "board_profile",
+      "use_ocr": true,
+      "prompt": "请识别并输出图片中设备铭牌、板卡丝印、芯片型号和界面标题上的文字，保持原有行序，不要解释，不要补全看不清的字。只输出识别到的文字。"
+    },
+    {
       "id": "board",
       "name": "开发板/设备外观巡检",
       "obj": "device",

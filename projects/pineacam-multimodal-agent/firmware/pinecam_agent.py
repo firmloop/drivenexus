@@ -21,19 +21,28 @@ import time
 from maix import camera, display, image, touchscreen
 import paho.mqtt.client as mqtt
 
+try:
+    import board_profiles as _board_profiles
+except Exception:
+    _board_profiles = None
+
 # Lean rootfs ships CA bundle at /etc/ssl/certs/ca-certificates.crt, while Python's
 # compiled default path points at /usr/lib/ssl/cert.pem (missing). Point urllib/SSL
 # at the real bundle before map_demos.speech creates its default context.
 if os.path.exists("/etc/ssl/certs/ca-certificates.crt"):
     os.environ.setdefault("SSL_CERT_FILE", "/etc/ssl/certs/ca-certificates.crt")
 
-FW_VERSION = "2.0.3"
+FW_VERSION = "2.1.0"
 BROKER = "broker.emqx.io"
 PORT = 1883
 DEVID = "maixcam2-943c"
 TOPIC_UP = "PINECAM/UPLoad/" + DEVID
 TOPIC_DOWN = "PINECAM/DownLoad/" + DEVID
 SHOT = "/root/shot.jpg"
+CAPTURE_WIDTH = 1280
+CAPTURE_HEIGHT = 960
+CAPTURE_WARMUP_FRAMES = 10
+BOARD_PROFILES_PATH = "/root/pinecam_boards/boards.json"
 VLM = "/root/pinecam_vlm.py"
 CHECKLIST_PATH = "/root/pinecam_checklist.json"
 EVENTS_PATH = "/root/pinecam_events.jsonl"
@@ -54,6 +63,7 @@ SPEECH_LOCK = threading.Lock()
 SCHED_LOCK = threading.Lock()
 TASKS = []
 CHECKLIST = {}
+BOARD_PROFILES = None
 ACKS = {}
 SCHEDULE = {"enabled": False, "intervalSec": 60}
 NEXT_PATROL_AT = 0.0
@@ -274,6 +284,9 @@ def default_prompt(task):
     if rule == "label":
         return ("请识别并输出图片中设备铭牌、板卡丝印或界面标题上的文字，保持原有行序，"
                 "不要解释，不要补全看不清的字。画面中没有相关文字时输出空字符串。")
+    if rule == "board_profile":
+        return ("请识别并输出图片中设备铭牌、板卡丝印、芯片型号和界面标题上的文字，"
+                "保持原有行序，不要解释，不要补全看不清的字。只输出识别到的文字。")
     if rule == "lamp":
         return ("你是 DriveNexus 现场多模态巡检终端。请检查图片中清晰可见的设备指示灯、状态灯或圆形灯态指示。"
                 "只输出一个JSON对象，不要Markdown，不要额外解释。格式："
@@ -318,7 +331,7 @@ def normalize_task(raw):
     rule = str(raw.get("rule", "visual")).strip().lower() or "visual"
     if rule == "hmi":
         rule = "label"
-    if rule not in ("visual", "label", "lamp", "meter"):
+    if rule not in ("visual", "label", "lamp", "meter", "board_profile"):
         rule = "visual"
     if raw.get("use_ocr") and rule == "visual":
         rule = "label"
@@ -330,8 +343,8 @@ def normalize_task(raw):
         "expected": str(raw.get("expected", "")).strip() or "无明显异常",
         "rule": rule,
     }
-    if rule in ("label", "lamp", "meter"):
-        t["use_ocr"] = (rule == "label")
+    if rule in ("label", "lamp", "meter", "board_profile"):
+        t["use_ocr"] = (rule in ("label", "board_profile"))
     for key in ("expected_keywords", "target_terms", "not_target_terms"):
         kws = raw.get(key)
         if isinstance(kws, str):
@@ -512,14 +525,37 @@ def call_vlm(prompt, kind="vlm"):
 
 
 def take_photo():
-    cam = camera.Camera(640, 480)
-    img = cam.read()
-    cam.close()
+    cam = camera.Camera(CAPTURE_WIDTH, CAPTURE_HEIGHT)
+    try:
+        # 第一帧自动曝光尚未稳定，直接读取会得到过曝黄图；先丢弃若干帧再拍。
+        if CAPTURE_WARMUP_FRAMES > 0 and hasattr(cam, "skip_frames"):
+            cam.skip_frames(CAPTURE_WARMUP_FRAMES)
+        img = cam.read()
+    finally:
+        cam.close()
     jpeg = img.to_jpeg(90).to_bytes()
     with open(SHOT, "wb") as f:
         f.write(jpeg)
     print("[1] photo", len(jpeg), "bytes ->", SHOT, flush=True)
     return jpeg
+
+
+def load_board_profiles_cached():
+    global BOARD_PROFILES
+    if BOARD_PROFILES is not None:
+        return BOARD_PROFILES
+    if _board_profiles is None:
+        print("[board] board_profiles module unavailable", flush=True)
+        BOARD_PROFILES = {}
+        return BOARD_PROFILES
+    try:
+        BOARD_PROFILES = _board_profiles.load_profiles(BOARD_PROFILES_PATH)
+        print("[board] loaded profiles=%d path=%s" % (
+            len(BOARD_PROFILES.get("boards", [])), BOARD_PROFILES_PATH), flush=True)
+    except Exception as e:
+        print("[board] load profiles failed:", repr(e), flush=True)
+        BOARD_PROFILES = {}
+    return BOARD_PROFILES
 
 
 MODEL_JSON_KEYS = (
@@ -539,6 +575,59 @@ def _try_json_dict(s):
     return None
 
 
+def _escape_inner_quotes(txt):
+    """Escape unescaped double quotes inside JSON string values.
+
+    Models sometimes put raw quoted phrases inside observed/ocr strings, e.g.
+    "observed": "OLED 显示 "Modbus Control"、按钮". A quote is treated as the
+    closing quote only when what follows looks like JSON structure (end, '}',
+    ']', ':', or a comma followed by the next quoted key/object end).
+    """
+    out = []
+    i = 0
+    n = len(txt)
+    in_str = False
+    while i < n:
+        ch = txt[i]
+        if not in_str:
+            out.append(ch)
+            if ch == '"':
+                in_str = True
+            i += 1
+            continue
+        if ch == "\\":
+            out.append(ch)
+            if i + 1 < n:
+                out.append(txt[i + 1])
+                i += 2
+            else:
+                i += 1
+            continue
+        if ch == '"':
+            j = i + 1
+            while j < n and txt[j] in " \t\r\n":
+                j += 1
+            nxt = txt[j] if j < n else ""
+            closing = nxt in ("", "}", "]", ":")
+            if nxt == ",":
+                k = j + 1
+                while k < n and txt[k] in " \t\r\n":
+                    k += 1
+                after_comma = txt[k] if k < n else ""
+                closing = after_comma in ('"', "}", "]")
+            if closing:
+                out.append(ch)
+                in_str = False
+                i += 1
+                continue
+            out.append('\\"')
+            i += 1
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
 def _repair_model_json_text(s):
     txt = s.strip()
     if txt.startswith("```"):
@@ -556,7 +645,41 @@ def _repair_model_json_text(s):
     txt = re.sub(r'(:\s*(?:\[\s*\]|true|false|null|-?\d+(?:\.\d+)?))"(?=\s*[,}])', r'\1', txt)
     # 模型偶尔输出裸 key，例如 {observed:"..."}；只在对象/逗号后修已知 key。
     txt = re.sub(r'([,{]\s*)((?:%s))\s*:' % keys, r'\1"\2":', txt)
+    # 值字符串里出现未转义的双引号；按 JSON 结构边界判断结束引号。
+    txt = _escape_inner_quotes(txt)
     return txt
+
+
+def _close_truncated_json(txt):
+    """Best-effort close a JSON object truncated by the model output limit."""
+    out = txt.rstrip()
+    in_str = False
+    escape = False
+    stack = []
+    for ch in out:
+        if in_str:
+            if escape:
+                escape = False
+            elif ch == "\\":
+                escape = True
+            elif ch == '"':
+                in_str = False
+            continue
+        if ch == '"':
+            in_str = True
+        elif ch in "{[":
+            stack.append("}" if ch == "{" else "]")
+        elif ch in "}]":
+            if stack:
+                stack.pop()
+    if in_str:
+        if escape:
+            out = out[:-1]
+        out += '"'
+    out = re.sub(r",\s*$", "", out)
+    while stack:
+        out += stack.pop()
+    return out
 
 
 def parse_model_json(text):
@@ -587,17 +710,25 @@ def parse_model_json(text):
             return v
     for cand in list(seen):
         rep = _repair_model_json_text(cand)
-        if not rep or rep in seen:
+        if not rep:
             continue
-        seen.add(rep)
-        v = _try_json_dict(rep)
-        if v is not None:
-            return v
-        i2 = rep.find("{")
-        j2 = rep.rfind("}")
-        if i2 >= 0 and j2 > i2:
-            v = _try_json_dict(rep[i2:j2 + 1])
+        if rep not in seen:
+            seen.add(rep)
+            v = _try_json_dict(rep)
             if v is not None:
+                return v
+            i2 = rep.find("{")
+            j2 = rep.rfind("}")
+            if i2 >= 0 and j2 > i2:
+                v = _try_json_dict(rep[i2:j2 + 1])
+                if v is not None:
+                    return v
+        # 模型输出过长被截断时，若关键判定字段已在文本中，闭合字符串/括号后再解析。
+        if '"observed"' in rep and '"abnormal_signs"' in rep:
+            i2 = rep.find("{")
+            closed = _close_truncated_json(rep[i2:] if i2 >= 0 else rep)
+            v = _try_json_dict(closed)
+            if v is not None and isinstance(v.get("observed"), str):
                 return v
     return None
 
@@ -687,6 +818,44 @@ def judge(task, parsed, raw_text, ocr_text=""):
         fields["target_visible"] = tvis
     if conf is not None:
         fields["confidence"] = conf
+
+    if rule == "board_profile":
+        text = (ocr_text or str(parsed.get("ocr") or parsed.get("observed") or "")).strip()
+        text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", text).strip()
+        if text in ("[image]", "image"):
+            text = ""
+        fields["ocr_text"] = text[:1200]
+        prof = load_board_profiles_cached()
+        if not prof or not prof.get("boards") or _board_profiles is None:
+            return {"verdict": "unknown", "level": "review", "ocr": text[:800],
+                    "fields": fields, "note": "板卡参考档案未加载，无法确认板卡身份，需人工复核。"}
+        if not text or not re.search(r"[\w\u4e00-\u9fff]", text):
+            return {"verdict": "unknown", "level": "review", "ocr": "",
+                    "fields": fields, "note": "未识别到有效的板卡丝印/型号文字，需人工复核。"}
+        cands = _board_profiles.match_boards(text, prof)
+        fields["candidates"] = [
+            {"id": c.get("id"), "name": c.get("name", ""), "score": c.get("score"),
+             "hits": c.get("hits", [])} for c in cands[:4]
+        ]
+        bid = _board_profiles.identify_board(text, prof)
+        if not bid:
+            if len(cands) > 1 and cands[0].get("score") == cands[1].get("score"):
+                note = ("板卡身份存在多个同分候选（%s），需人工选择板卡。"
+                        % "、".join(str(c.get("id")) for c in cands[:4]))
+            else:
+                note = ("OCR 文字未命中任何已装板卡身份基线，需人工核对："
+                        + one_line(text, 100))
+            return {"verdict": "review", "level": "review", "ocr": text[:800],
+                    "fields": fields, "note": note}
+        board = _board_profiles.get_board(bid, prof) or {}
+        hits = cands[0].get("hits", []) if cands else []
+        fields["boardId"] = bid
+        fields["boardName"] = board.get("name", "")
+        fields["identity_hits"] = hits
+        note = ("板卡身份确认：%s（命中：%s）；只完成身份匹配，ROI 实拍核验尚未对齐。"
+                % (board.get("name") or bid, "、".join(hits) or "-"))
+        return {"verdict": "match", "level": "normal", "ocr": text[:800],
+                "fields": fields, "note": note}
 
     if rule == "label":
         text = (ocr_text or str(parsed.get("ocr") or "")).strip()
@@ -836,7 +1005,7 @@ def scan_once(task, session_id=""):
     started = time.time()
     task = dict(task)
     jpeg = take_photo()
-    kind = "ocr" if task.get("rule") == "label" else "vlm"
+    kind = "ocr" if task.get("rule") in ("label", "board_profile") else "vlm"
     raw = call_vlm(task.get("prompt", ""), kind=kind)
     if kind == "ocr":
         ocr_text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", raw).strip()
@@ -859,7 +1028,7 @@ def scan_once(task, session_id=""):
     else:
         ocr_text = ""
         parsed = parse_model_json(raw)
-        print("[2] vlm raw:", one_line(raw, 220), flush=True)
+        print("[2] vlm raw:", one_line(raw, 800), flush=True)
     res = judge(task, parsed, raw, ocr_text)
     return {
         "evt": "check",
