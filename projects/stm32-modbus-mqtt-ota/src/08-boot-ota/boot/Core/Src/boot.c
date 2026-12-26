@@ -97,7 +97,7 @@ void MoveCode(uint32_t src_addr, uint32_t des_addr, uint32_t byte_size)
 	printf("> Erase des flash down......\r\n");
 	
 	/*2.开始拷贝*/	
-	unsigned int temp[256];
+	static unsigned int temp[256];
 	
 	printf("> Start copy......\r\n");
 	for(int i = 0; i < byte_size/1024; i++)

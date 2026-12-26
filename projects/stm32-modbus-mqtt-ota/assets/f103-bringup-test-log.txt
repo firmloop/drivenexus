@@ -1,0 +1,173 @@
+STM32F103C8T6 V9 终端板 实机烧录与串口实测记录
+日期：2026-12-26
+目标芯片：STM32F103C8T6（64 KB Flash，SWD Device ID 0x410）
+调试器：ST-Link SWD（Serial: 00570028480000165631364E）
+烧录工具：STM32_Programmer_CLI.exe v2.13.0
+串口：USART1（PA9/PA10）→ 板载 CH340 → PC COM6，115200 8N1
+说明：以下为各子工程烧录后复位，在 4–9 s 窗口内抓取的串口关键输出。
+
+====================================================================
+01-modbus  (01-modbus.hex -> 0x08000000)
+====================================================================
+Uart1 init is ok
+Modbus Test
+SlaveAddress=1
+
+说明：仅验证启动与从站初始化打印；未接 RS485 主机，Modbus RTU 问答未测。
+
+====================================================================
+02-modbus-freertos  (02-modbus-freertos.hex)
+====================================================================
+Uart1 init is ok
+Modbus Test
+SlaveAddress=1
+
+说明：FreeRTOS 调度器启动后从站任务运行；RS485 主机问答未测。
+
+====================================================================
+03-mqtt-wifi  (03-mqtt-wifi.hex)
+====================================================================
+Uart1 init is ok
+MQTT Test
+AT+CWMODE=1
+OK
+AT+CWJAP
+ERROR
+AT+CWSTARTSMART=3,3
+ERROR
+ret=2
+cpuid:8710491548578571066DFF49
+AT+MQTTUSERCFG=0,1,"8710491548578571066DFF49","","",0,0,""
+ERROR
+SlaveAddress=1
+AT+MQTTPUB=0,"STM32V9/UPLoad/8710491548578571066DFF49","{\"TP\":1968\,\"RH\":2861\,\"VO\":494\,\"CU\":194\,\"PW\":960\,\"VR\":161\,\"CPU\":2715}",0,0
+ERROR
+
+说明：ESP8266 AT 串口通道有应答（CWMODE=1 返回 OK）；未配网导致后续指令 ERROR，未连接 broker。
+
+====================================================================
+04-mqtt-4g  (04-mqtt-4g.hex)
+====================================================================
+Uart1 init is ok
+MQTT Test
+cpuid:8710491548578571066DFF49
+AT+DTUTASK="1","20"
+ERROR
+SlaveAddress=1
+{"TP":1971,"RH":2856,"VO":494,"CU":192,"PW":950,"VR":160,"CPU":2321}{"TP":1971,"RH":2856,"VO":494,"CU":192,"PW":950,"VR":160,"CPU":2321}
+
+说明：4G 模组 AT 指令返回 ERROR（未联网/未连 broker），本地采样 JSON 仍周期打印。
+
+====================================================================
+05-mqtt-freertos  (05-mqtt-freertos.hex)
+====================================================================
+Uart1 init is ok
+MQTT Test
+SlaveAddress=1
+cpuid:8710491548578571066DFF49
+AT+DTUTASK="1","20"
+ERROR
+{"TP":4996,"RH":0,"VO":0,"CU":0,"PW":0,"VR":160,"CPU":2565}{"TP":4996,"RH":0,"VO":0,"CU":0,"PW":0,"VR":160,"CPU":2565}
+
+说明：FreeRTOS 任务启动并周期输出 JSON；4G AT 返回 ERROR，MQTT 上云未通过；RH 等字段为 0 的原始输出。
+
+====================================================================
+06-canopen  (06-canopen.hex)
+====================================================================
+Uart1 init is ok
+CANopen Test
+SlaveAddress=1
+
+说明：仅验证启动与从站初始化打印；无 CAN 分析仪/第二节点，SDO 未测。
+
+====================================================================
+07-canopen-freertos  (07-canopen-freertos.hex)
+====================================================================
+Uart1 init is ok
+CANopen Test
+SlaveAddress=1
+cpuid:8710491548578571066DFF49
+AT+DTUTASK="1","20"
+ERROR
+{"TP":4996,"RH":0,"VO":0,"CU":0,"PW":0,"VR":161,"CPU":2415}{"TP":4996,"RH":0,"VO":0,"CU":0,"PW":0,"VR":161,"CPU":2415}
+
+说明：FreeRTOS 下 CANopen 与 MQTT 任务启动；4G AT 返回 ERROR，CAN 对端与 MQTT 上云均待联调。
+
+====================================================================
+08-boot-ota 正常启动（修复后 BootLoader + APP1.1@0x08002000 + APP2@0x08009000）
+====================================================================
+***********************************
+*        BootLoader               *
+***********************************
+> Normal start...
+> Start APP1...
+> OTA Control
+> OTA1.1
+AT+MQMULTEN=1
+ERROR
+MQPUB,1,v1/devices/me/telemetry,{TP:1971,RH:2876,VO:494,CU:189,PW:937,VR:160,CPU:2528}
+
+====================================================================
+08-boot-ota 强制升级（修复前：原始 BootLoader，0x0800FFFC=0xAAAAAAAA）
+====================================================================
+***********************************
+*        BootLoader               *
+***********************************
+> Start update...
+
+说明：此后无任何输出，串口持续静默；SWD 读回 APP1/APP2/0x0800FFFC 均未改变（未执行擦除/拷贝）。
+原因：MoveCode() 局部 unsigned int temp[256]（1 KB）位于 2 KB 启动栈上，叠加 printf 调用链导致栈溢出。
+修复：改为 static unsigned int temp[256] 后 Keil MDK（ARMCC V5.06 update 7）重编译，0 Error(s), 0 Warning(s)。
+
+====================================================================
+08-boot-ota 强制升级（修复后：static 缓冲 BootLoader，0x0800FFFC=0xAAAAAAAA）
+====================================================================
+***********************************
+*        BootLoader               *
+***********************************
+> Start update...
+> Start erase des flash......
+> Erase des flash down......
+> Start copy......
+> Copy down......
+> Start erase src flash......
+> Erase src flash down......
+> Update down......
+> Start APP1...
+> OTA Control
+> OTA1.2
+AT+MQMULTEN=1
+ERROR
+MQPUB,1,v1/devices/me/telemetry,{TP:1963,RH:2861,VO:493,CU:191,PW:942,VR:160,CPU:2434}
+
+====================================================================
+08-boot-ota 升级后再次复位（不写标志）
+====================================================================
+***********************************
+*        BootLoader               *
+***********************************
+> Normal start...
+> Start APP1...
+> OTA Control
+> OTA1.2
+AT+MQMULTEN=1
+ERROR
+MQPUB,1,v1/devices/me/telemetry,{TP:1964,RH:2877,VO:494,CU:191,PW:947,VR:160,CPU:2546}
+
+SWD 读回 0x0800FFF8 起 8 字节：FF FF FF FF FF FF FF FF（升级标志已清除）。
+
+====================================================================
+08-boot-ota 恢复常态（修复版 Boot + APP1.1 + APP2 1.2 暂存）
+====================================================================
+***********************************
+*        BootLoader               *
+***********************************
+> Normal start...
+> Start APP1...
+> OTA Control
+> OTA1.1
+AT+MQMULTEN=1
+ERROR
+MQPUB,1,v1/devices/me/telemetry,{TP:1969,RH:2863,VO:493,CU:190,PW:940,VR:160,CPU:2509}
+
+说明：板卡最终保留 BootLoader(修复版)+APP1.1 运行态，APP2 存有 app1.2 暂存镜像，升级标志为 0xFFFFFFFF。

@@ -323,9 +323,9 @@ minicpm  maixcam  pineacam  multimodal-agent  vision-language
 ## 复现与依赖说明
 
 - 本仓库仅纳入**应用层源码、工程定义与自有配置**；第三方依赖未复制进仓，各子系统 README 的「依赖与获取」一节注明名称、用途与官方获取方式。
-- 固件类工程需在对应工具链（Keil MDK / STM32CubeIDE / RT-Thread Studio / Embedded Studio / Qt Creator）中补齐依赖后构建；除 Qt 上位机（Qt 5.15 / MinGW 编译通过）与松果 CAM 现场固件（MaixCAM2 实机部署联调）外，其余工程未经本机编译烧录。
+- 固件类工程需在对应工具链（Keil MDK / STM32CubeIDE / RT-Thread Studio / Embedded Studio / Qt Creator）中补齐依赖后构建；除 Qt 上位机（Qt 5.15 / MinGW 编译通过）与松果 CAM 现场固件（MaixCAM2 实机部署联调）外，**STM32F103 OTA 终端 01–08 子工程已在真实 STM32F103C8T6 板完成烧录与串口启动实测**（08 BootLoader 强制升级双区拷贝已验证，期间定位并修复 `MoveCode()` 局部 1 KB 缓冲在 2 KB 启动栈上的栈溢出缺陷）；其余固件工程未经本机编译烧录。
 - **源码口径**：EtherCAT 主站的 IgH 协议栈本体（master/lib/devices/examples）属第三方开源代码，未复制进仓，仓内为应用层、联机测试工程与部署配置；从站的 SSC 生成代码与 HPM MCL 电机库属 SDK/许可组件，需在官方 SDK 与 SSC Tool 环境中生成接入。
-- **展示素材**：OTA 终端、RT-Thread 网关、EtherCAT 主站与从站 FOC 子系统已附板卡实物 / 屏显 / 协议拓扑 / 联机调试截图（见各项目 `assets/`）；Qt 上位机 PineCAM 页与微桌面未在仓内附运行主界面截图，暂以架构、源码结构与命令样例为说明依据，未配图处不臆造运行画面。
+- **展示素材**：OTA 终端已附 MQTTX 订阅参考图与串口实测汇总日志（`projects/stm32-modbus-mqtt-ota/assets/`）；RT-Thread 网关、EtherCAT 主站与从站 FOC 子系统已附板卡实物 / 屏显 / 协议拓扑 / 联机调试截图（见各项目 `assets/`）；Qt 上位机 PineCAM 页与微桌面未在仓内附运行主界面截图，暂以架构、源码结构与命令样例为说明依据，未配图处不臆造运行画面。
 
 ## 写作与质量口径
 
